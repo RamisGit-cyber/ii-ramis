@@ -36,7 +36,7 @@ description: Проверка компьютера ученика 7 потока
 - **Python.** Mac: `brew install python`; без Homebrew — установщик с python.org/downloads. Windows: `winget install --id Python.Python.3.12 -e`.
 - **GitHub CLI.** Mac: `brew install gh`. Windows: `winget install --id GitHub.cli -e`. Вход (`gh auth login`) делаем на уроке 3 в навыке `sait`.
 - Пароль компьютера просит система, не Claude: объясни ученику, что вводить его можно. Не помогает автоматика — дай ручной путь: официальный сайт, кнопка скачать, запустить установщик.
-- «Operation not permitted» при установке: повтори вне песочницы (см. основной навык).
+- «Operation not permitted» при установке: действуй по основному навыку: объясни, спроси разрешения, повтори вне песочницы.
 
 ## 4. Проверь результат
 

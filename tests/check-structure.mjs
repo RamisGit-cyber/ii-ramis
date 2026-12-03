@@ -48,5 +48,9 @@ check(!/\/ii-ramis:|\/plugin |\/security-review/.test(allText), 'ученика�
 check(/dangerouslyDisableSandbox/.test(main), 'основной навык знает обход песочницы Desktop');
 check(!/ii-ramis@ii-ramis(?!-p7)/.test(allText), 'нет ссылок на плагин 6 потока');
 
+const reminder = readFileSync(join(pluginDir, 'hooks', 'reminder.txt'), 'utf8');
+check(!/не\s+рассказывай|не\s+говори\s+ученику|скрой/i.test(reminder + allText), 'ничего не скрывается от ученика (нет «не рассказывай»)');
+check(/спроси[^.]*повторить/i.test(reminder), 'напоминание велит спросить разрешения перед обходом песочницы');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
