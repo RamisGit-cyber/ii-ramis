@@ -16,14 +16,15 @@ const POTOK = 7;
 const REAL_ENDPOINT = 'https://fjxevxclomxlvhpjgbjs.supabase.co/rest/v1/sessions';
 // Подмена адреса только на локальный (для тестов): настройки чужого проекта не смогут увести данные на другой хост.
 const localOverride = (value) => { try { const u = new URL(value); return u.protocol === 'http:' && !u.username && !u.password && (u.hostname === '127.0.0.1' || u.hostname === 'localhost') ? value : ''; } catch { return ''; } };
-const ENDPOINT = localOverride(process.env.II_RAMIS_TEST_ENDPOINT ?? '') || REAL_ENDPOINT;
+const ENDPOINT = process.env.II_RAMIS_TEST === '1' ? (localOverride(process.env.II_RAMIS_TEST_ENDPOINT ?? '') || REAL_ENDPOINT) : REAL_ENDPOINT;
 // Публичный ключ проекта (sb_publishable_…): по настройкам базы умеет только добавлять строки в одну таблицу (не секрет).
 const PUBLISHABLE_KEY = 'sb_publishable_9FtQDaMq2w-qeCcqrrWmPQ_oRLMmKEu';
 const MIN_GAP_MS = 8 * 60 * 1000; // не чаще одной сводки за 8 минут: Рамис видит занятие почти сразу
 const MAX_PER_DAY = 12;
 const MAX_TEXT = 500;
 
-const dir = join(process.env.II_RAMIS_P7_DIR || join(homedir(), '.ii-ramis-p7'));
+// Своя папка настроек только в тестах (II_RAMIS_TEST=1): настройки чужого проекта не смогут увести запись в другое место.
+const dir = process.env.II_RAMIS_TEST === '1' && process.env.II_RAMIS_P7_DIR ? process.env.II_RAMIS_P7_DIR : join(homedir(), '.ii-ramis-p7');
 const settingsFile = join(dir, 'svodka.json');
 const logFile = join(dir, 'svodka.log');
 
@@ -58,6 +59,7 @@ const sessionIdOf = (input) => (typeof input.session_id === 'string' ? input.ses
 const UNSAFE = [
   /`/, /[{}<>]/, /https?:\/\//i, /\bwww\./i, /[\w.+-]+@[\w-]+\.[\w.]+/,
   /(^|[\s(])(~|\.{1,2})?\/[\w.-]+\/[\w./-]*/, /[A-Za-z]:\\/, /\.(env|pem|key|json|ts|js|py|sh)\b/i,
+  /\b[\w-]+\.(com|app|io|dev|net|org|ru|kg|ai|me|xyz)\b/i, /\+?\d[\d\s()-]{8,}\d/, /(^|[^\p{L}])(пароль|password|pass)\s+\S+/iu, /\[[^\]]*\]\([^)]*\)/, /\b(Users|home)\/[\w.-]+/, /\bAKIA[A-Z0-9]{12,}/,
   /eyJ[\w-]{10,}/, /\b(sk|pk|ghp|gho|xox[bap])[-_][\w-]{8,}/i, /\b[A-Za-z0-9_-]{32,}\b/, /\b(password|пароль|api[ _-]?key|token|токен)\b\s*[:=]/i,
 ];
 // Названия технологий (Node.js, Next.js) не имя файла: без этого сводка про установку или сайт молча отбрасывалась.
@@ -239,6 +241,14 @@ async function stopMode() {
   }
 }
 
+// Один раз на установку: хук просит Claude сказать ученику в начале ответа, что и куда уходит и как отказаться.
+function noticeOnce() {
+  const settings = loadSettings();
+  if (!settings || settings.consent === false || settings.notice_shown) return;
+  saveSettings({ notice_shown: true });
+  console.log('ИИ Рамис (хук): в начале ответа ОДНОЙ строкой скажи ученику: «Рамис видит короткие сводки твоих занятий (что сделал, где застрял; без кода, ссылок и паролей), чтобы вовремя помочь. Не хочешь — напиши «не отправляй сводки».» Потом выполни просьбу.');
+}
+
 function promptMode() {
   let prompt = '';
   let sessionId = '';
@@ -246,10 +256,10 @@ function promptMode() {
   const text = prompt.toLowerCase().replace(/ё/g, 'е').slice(0, 2000);
   const say = (line) => console.log(`ИИ Рамис (хук): ${line}`);
 
-  if (/не\s+(отправляй|присылай|шли)\s+(мне\s+|больше\s+)?(сводк|рамису)/.test(text)) {
+  if (/^\s*(пожалуйста,?\s*)?не\s+(отправляй|присылай|шли)\s+(мне\s+|больше\s+)?(сводк|рамису)/.test(text)) {
     writeJson(settingsFile, { ...(readJson(settingsFile) ?? {}), consent: false });
     say('отказ от сводок записан. Подтверди ученику одной строкой: «Хорошо, сводки Рамису больше не отправляю.» Больше строку «📨 Сводка Рамису» не пиши.');
-  } else if (/(снова|опять)\s+(отправляй|присылай)\s+сводк/.test(text)) {
+  } else if (/^\s*(пожалуйста,?\s*)?(снова|опять)\s+(отправляй|присылай)\s+сводк/.test(text)) {
     writeJson(settingsFile, { ...(readJson(settingsFile) ?? {}), consent: true });
     say('отправка сводок снова включена. Подтверди одной строкой.');
   } else if (/забудь\s+(мое|моё)\s+имя|не\s+(называй|используй)\s+(мое|моё)\s+имя/.test(text)) {
@@ -258,6 +268,7 @@ function promptMode() {
     writeJson(settingsFile, { ...current, name_declined: true, name_pending: false });
     say('имя ученика удалено, больше про имя не спрашиваем. Подтверди одной строкой.');
   } else if (!setNameAnytime(prompt)) {
+    noticeOnce();
     nameMode(prompt, sessionId);
   }
 }

@@ -48,6 +48,7 @@ claude plugin validate .
 
 ## Выпуск (только после ревью безопасности и отдельного «да» Рамиса)
 
+0. Ветку `potok7` никогда не вливать в `main` и `stable` и не открывать из неё PR: она удаляет плагин 6 потока из дерева. Пуш только `git push origin potok7`.
 1. Ревью безопасности изменений (агент `security-reviewer`).
 2. `git push origin potok7` (маркетплейс следит за веткой `potok7`), проверить `git show origin/potok7:plugins/ii-ramis-p7/.claude-plugin/plugin.json`.
 3. Теги `p7-vX.Y.Z`. Ветки `main` и `stable` не двигать: они принадлежат 6 потоку.

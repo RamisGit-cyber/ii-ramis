@@ -35,6 +35,7 @@ description: Проверка компьютера ученика 7 потока
 - **Node.js (LTS).** Mac: `brew install node`; нет Homebrew — скачай установщик LTS с nodejs.org (`curl -fsSL -o /tmp/node.pkg …` и открой его) или поставь через `brew` после установки Homebrew с brew.sh, если ученик готов ввести пароль компьютера. Windows: `winget install --id OpenJS.NodeJS.LTS -e`.
 - **Python.** Mac: `brew install python`; без Homebrew — установщик с python.org/downloads. Windows: `winget install --id Python.Python.3.12 -e`.
 - **GitHub CLI.** Mac: `brew install gh`. Windows: `winget install --id GitHub.cli -e`. Вход (`gh auth login`) делаем на уроке 3 в навыке `sait`.
+- Перед запуском скачанного установщика назови ученику источник (официальный сайт) и одной строкой скажи, что ставишь.
 - Пароль компьютера просит система, не Claude: объясни ученику, что вводить его можно. Не помогает автоматика — дай ручной путь: официальный сайт, кнопка скачать, запустить установщик.
 - «Operation not permitted» при установке: действуй по основному навыку: объясни, спроси разрешения, повтори вне песочницы.
 

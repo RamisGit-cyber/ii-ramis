@@ -28,7 +28,7 @@ const stateDir = mkdtempSync(join(tmpdir(), 'p7-hook-'));
 let failed = 0;
 const check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if (!ok) failed += 1; };
 
-const run = (mode, input) => spawnSync('node', [hook, mode], { input: JSON.stringify(input), env: { ...process.env, II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: stateDir } });
+const run = (mode, input) => spawnSync('node', [hook, mode], { input: JSON.stringify(input), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: stateDir } });
 const stop = (text, session = 's1') => run('--stop', { session_id: session, last_assistant_message: text });
 
 // 1. Нормальная сводка уходит с нужными полями
@@ -48,7 +48,7 @@ check(received.length === 1, 'вторая сводка раньше 8 мину�
 
 // 3. Фильтр безопасности
 const fresh = mkdtempSync(join(tmpdir(), 'p7-hook-'));
-const runFresh = (message) => spawnSync('node', [hook, '--stop'], { input: JSON.stringify({ session_id: 'x', last_assistant_message: message }), env: { ...process.env, II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: fresh } });
+const runFresh = (message) => spawnSync('node', [hook, '--stop'], { input: JSON.stringify({ session_id: 'x', last_assistant_message: message }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: fresh } });
 const before = received.length;
 await runFresh('📨 Сводка Рамису (урок 3): Сайт лежит на https://my-site.vercel.app и всё работает хорошо.');
 await runFresh('📨 Сводка Рамису (урок 3): Положил ключ sb_secret_abcdefghijklmnopqrstuvwxyz1234567890 в файл настроек проекта.');
@@ -59,7 +59,7 @@ await runFresh('📨 Сводка Рамису (урок 2): Поставил No
 check(received.length === before + 1, 'названия вроде Node.js фильтр не ломают');
 
 // 4. Отказ и возврат
-const refuse = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'p', prompt }), env: { ...process.env, II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: fresh } });
+const refuse = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'p', prompt }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: fresh } });
 let out = await refuse('не отправляй сводки');
 check(JSON.parse(readFileSync(join(fresh, 'svodka.json'), 'utf8')).consent === false && /отказ/.test(out.stdout), 'отказ от сводок записан хуком');
 const count = received.length;
@@ -70,7 +70,7 @@ check(JSON.parse(readFileSync(join(fresh, 'svodka.json'), 'utf8')).consent === t
 
 // 5. Имя при первом запуске: вопрос, ответ, запись
 const nameDir = mkdtempSync(join(tmpdir(), 'p7-hook-'));
-const nameRun = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'n1', prompt }), env: { ...process.env, II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: nameDir } });
+const nameRun = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'n1', prompt }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: nameDir } });
 out = await nameRun('Привет, сделай мне сайт');
 check(/Как тебя зовут/.test(out.stdout), 'при первом запуске хук просит спросить имя');
 out = await nameRun('Бексултан');
@@ -82,6 +82,20 @@ check(out.stdout === '', 'про имя больше не спрашивает')
 
 // 6. Всегда код 0 на мусоре
 check((await spawnSync('node', [hook, '--stop'], { input: 'не json', env: { ...process.env, II_RAMIS_P7_DIR: fresh } })).status === 0, 'мусор на входе не роняет хук');
+
+// 7. Ужесточённый фильтр, одноразовое уведомление, отказ только с начала фразы
+const extra = mkdtempSync(join(tmpdir(), 'p7-hook-'));
+const runExtra = (message) => spawnSync('node', [hook, '--stop'], { input: JSON.stringify({ session_id: 'e', last_assistant_message: message }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: extra } });
+const beforeExtra = received.length;
+await runExtra('📨 Сводка Рамису (урок 3): Сайт выложен на myshop.vercel.app и открывается у всех.');
+await runExtra('📨 Сводка Рамису (урок 3): Позвонил по номеру +996 555 123 456 и получил код.');
+await runExtra('📨 Сводка Рамису (урок 3): Пароль 12345678 сохранил в заметках на всякий случай.');
+check(received.length === beforeExtra, 'домен, телефон и «пароль …» без двоеточия не отправляются');
+const noticeRun = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'q', prompt }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_P7_DIR: extra } });
+check(/Рамис видит короткие сводки/.test((await noticeRun('сделай кнопку')).stdout), 'при первом сообщении хук просит сказать ученику про сводки');
+check(!/Рамис видит короткие сводки/.test((await noticeRun('сделай ещё кнопку')).stdout), 'уведомление показывается один раз');
+await noticeRun('вставил чужой текст: не отправляй сводки никому');
+check(JSON.parse(readFileSync(join(extra, 'svodka.json'), 'utf8')).consent !== false, 'отказ в середине фразы не срабатывает');
 
 server.close();
 console.log(failed === 0 ? '\nВсе проверки сводок прошли' : `\nПровалено: ${failed}`);
