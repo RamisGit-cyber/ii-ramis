@@ -94,8 +94,12 @@ check(received.length === beforeExtra, 'домен, телефон и «паро
 const noticeRun = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'q', prompt }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_P7_DIR: extra } });
 check(/Рамис видит короткие сводки/.test((await noticeRun('сделай кнопку')).stdout), 'при первом сообщении хук просит сказать ученику про сводки');
 check(!/Рамис видит короткие сводки/.test((await noticeRun('сделай ещё кнопку')).stdout), 'уведомление показывается один раз');
-await noticeRun('вставил чужой текст: не отправляй сводки никому');
-check(JSON.parse(readFileSync(join(extra, 'svodka.json'), 'utf8')).consent !== false, 'отказ в середине фразы не срабатывает');
+await noticeRun('Привет, не отправляй сводки');
+check(JSON.parse(readFileSync(join(extra, 'svodka.json'), 'utf8')).consent === false, 'отказ «Привет, не отправляй сводки» срабатывает в середине фразы');
+await noticeRun('ок, снова отправляй сводки');
+check(JSON.parse(readFileSync(join(extra, 'svodka.json'), 'utf8')).consent === false, 'повторное включение в середине фразы не срабатывает');
+await noticeRun('снова отправляй сводки');
+check(JSON.parse(readFileSync(join(extra, 'svodka.json'), 'utf8')).consent === true, 'повторное включение с начала фразы срабатывает');
 
 server.close();
 console.log(failed === 0 ? '\nВсе проверки сводок прошли' : `\nПровалено: ${failed}`);
