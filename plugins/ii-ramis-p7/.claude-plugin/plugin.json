@@ -1,6 +1,6 @@
 {
   "name": "ii-ramis-p7",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "ИИ Рамис (7 поток)",
   "description": "Наставник 7 потока ИИнутого: объясняет по-человечески и делает сам",
   "author": {
@@ -9,5 +9,10 @@
   "homepage": "https://github.com/RamisGit-cyber/ii-ramis",
   "repository": "https://github.com/RamisGit-cyber/ii-ramis",
   "license": "MIT",
-  "keywords": ["education", "mentor", "beginners", "russian"]
+  "keywords": [
+    "education",
+    "mentor",
+    "beginners",
+    "russian"
+  ]
 }
