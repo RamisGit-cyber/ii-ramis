@@ -1,0 +1,13 @@
+{
+  "name": "ii-ramis-p7",
+  "version": "1.0.0",
+  "displayName": "ИИ Рамис (7 поток)",
+  "description": "Наставник 7 потока ИИнутого: объясняет по-человечески и делает сам",
+  "author": {
+    "name": "Рамис Жолдошев"
+  },
+  "homepage": "https://github.com/RamisGit-cyber/ii-ramis",
+  "repository": "https://github.com/RamisGit-cyber/ii-ramis",
+  "license": "MIT",
+  "keywords": ["education", "mentor", "beginners", "russian"]
+}

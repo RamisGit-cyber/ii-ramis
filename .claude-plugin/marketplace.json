@@ -1,14 +1,14 @@
 {
-  "name": "ii-ramis",
-  "description": "ИИ Рамис — наставник для учеников курса «ИИнутый»",
+  "name": "ii-ramis-p7",
+  "description": "ИИ Рамис для 7 потока курса «ИИнутый»",
   "owner": {
     "name": "Рамис Жолдошев"
   },
   "plugins": [
     {
-      "name": "ii-ramis",
-      "source": "./plugins/ii-ramis",
-      "description": "Наставник ИИнутого: объясняет по-человечески и делает сам"
+      "name": "ii-ramis-p7",
+      "source": "./plugins/ii-ramis-p7",
+      "description": "Наставник 7 потока ИИнутого: объясняет по-человечески и делает сам"
     }
   ]
 }
