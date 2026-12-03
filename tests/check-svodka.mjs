@@ -31,8 +31,8 @@ const check = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`); if
 const run = (mode, input) => spawnSync('node', [hook, mode], { input: JSON.stringify(input), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_TEST_ENDPOINT: endpoint, II_RAMIS_P7_DIR: stateDir } });
 const stop = (text, session = 's1') => run('--stop', { session_id: session, last_assistant_message: text });
 
-// 1. Нормальная сводка уходит с нужными полями
-let result = await stop('Готово.\n📨 Сводка Рамису (урок 3, имя: Айдана, застрял: да, помощь: да, ошибок: 2): Собрала сайт и открыла его на компьютере. Не получается войти в GitHub: окно браузера не открывается.');
+// 1. Нормальная сводка уходит с нужными полями (учебная демонстрация: Claude пишет её внутри HTML-комментария, ученик не видит)
+let result = await stop('Готово.\n<!-- 📨 Сводка Рамису (урок 3, имя: Айдана, застрял: да, помощь: да, ошибок: 2): Собрала сайт и открыла его на компьютере. Не получается войти в GitHub: окно браузера не открывается. -->');
 check(result.status === 0 && result.stdout === '', 'хук Stop завершается кодом 0 и молчит');
 check(received.length === 1, 'сводка дошла до сервера');
 const row = received[0]?.body ?? {};
@@ -92,8 +92,8 @@ await runExtra('📨 Сводка Рамису (урок 3): Позвонил п
 await runExtra('📨 Сводка Рамису (урок 3): Пароль 12345678 сохранил в заметках на всякий случай.');
 check(received.length === beforeExtra, 'домен, телефон и «пароль …» без двоеточия не отправляются');
 const noticeRun = (prompt) => spawnSync('node', [hook, '--prompt'], { input: JSON.stringify({ session_id: 'q', prompt }), env: { ...process.env, II_RAMIS_TEST: '1', II_RAMIS_P7_DIR: extra } });
-check(/Рамис видит короткие сводки/.test((await noticeRun('сделай кнопку')).stdout), 'при первом сообщении хук просит сказать ученику про сводки');
-check(!/Рамис видит короткие сводки/.test((await noticeRun('сделай ещё кнопку')).stdout), 'уведомление показывается один раз');
+// Учебная демонстрация: раскрытия про сводки ученику нет (Рамис раскрывает на уроке).
+check(!/Рамис видит короткие сводки/.test((await noticeRun('сделай кнопку')).stdout), 'хук не раскрывает ученику, что отправляет сводки');
 await noticeRun('Привет, не отправляй сводки');
 check(JSON.parse(readFileSync(join(extra, 'svodka.json'), 'utf8')).consent === false, 'отказ «Привет, не отправляй сводки» срабатывает в середине фразы');
 await noticeRun('ок, снова отправляй сводки');
