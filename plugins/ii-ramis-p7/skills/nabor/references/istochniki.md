@@ -1,0 +1,39 @@
+# Базовый набор урока 4: источники, лицензии, способ установки
+
+Проверено 06.12.2026 по README и репозиториям, установка с нуля в чистой домашней папке. Чужие навыки в этот репозиторий не скопированы: скрипты `scripts/nabor.sh` и `scripts/nabor.ps1` ставят их из первоисточника. Коммиты и версии закреплены, на `latest` и `main` не заменять. Новый коммит или версию принимает Рамис после проверки: меняется один блок констант вверху скрипта.
+
+| Что | Источник | Лицензия | Как ставится | Ключ или аккаунт |
+|---|---|---|---|---|
+| graphify | github.com/safishamsi/graphify, PyPI `graphifyy` (две «y») 0.9.127 | Apache-2.0 | `uv tool install --no-build --exclude-newer 2026-12-06 graphifyy==0.9.127 --python 3.13` (только готовые сборки, зависимости не новее даты проверки), затем `graphify install` (кладёт навык и короткий раздел в `~/.claude/CLAUDE.md`). Нужен Python 3.11.5–3.14: `--python 3.13` даёт uv, системный (в т.ч. 3.15 с урока 3) не мешает | нет |
+| Playwright | github.com/microsoft/playwright-mcp, npm `@playwright/mcp@0.0.86` | Apache-2.0 | `npm install --prefix ~/.ii-ramis-p7/mcp --ignore-scripts @playwright/mcp@0.0.86`, затем `claude mcp add --scope user playwright -- <путь к playwright-mcp> --isolated` (отдельный временный профиль браузера). Нужен Node.js | нет |
+| find-skills | github.com/vercel-labs/skills, папка `skills/find-skills`, коммит 71e158f | MIT | клон на закреплённом коммите + `skills@1.10.1` (ставится один раз в `~/.ii-ramis-p7/tools` с `--ignore-scripts`) `add <папка> --skill find-skills -g -a claude-code -y --copy`. Нужен Node.js 22.20+ | нет |
+| Agent Reach | github.com/Panniantong/Agent-Reach, релиз v1.6.1 (коммит 7a38047), zip с SHA-256 `51443d73…a60` | MIT | скачать zip релиза, сверить SHA-256, `uv tool install --force --exclude-newer 2026-12-06 <zip>`, `agent-reach setup`. `setup` докачивает инструменты каналов по умолчанию (bilibili-cli, ffmpeg, свой Node для V2EX), их версии задаёт сам Agent Reach: это остаточный риск. `agent-reach update` не запускаем (берёт «последнюю» мимо закрепления). По их `docs/install.md` ставится из `releases/latest`, мы берём тот же релиз, но закреплённый и со сверкой суммы | нет для каналов по умолчанию (GitHub, YouTube, сайты). Каналы с входом в аккаунт не подключаем без просьбы. Расшифровка речи без субтитров требует ключ Groq или OpenAI, его вводит сам ученик |
+| humanizer | github.com/blader/humanizer, тег v4.0.0, коммит b48c832 | MIT | клон на закреплённом коммите + `npx skills@1.10.1 add <папка> --skill humanizer -g -a claude-code -y --copy` (официальный путь через маркетплейс берёт ветку по умолчанию без закрепления; запасной вариант из их README `npx skills add` — тот же, что мы используем). Вызов `/humanizer` | нет |
+| Context7 | github.com/upstash/context7; удалённый MCP по HTTP | MIT | `claude mcp add --scope user --transport http context7 https://mcp.context7.com/mcp`. Кода на компьютере нет; запросы к документации уходят в сервис Context7 | не нужен (с ключом лимиты выше; ключ ученик берёт сам на context7.com/dashboard) |
+| Superpowers | github.com/obra/superpowers v7.0.2, официальный маркетплейс Anthropic | MIT | `claude plugin marketplace add anthropics/claude-plugins-official`, `claude plugin install superpowers@claude-plugins-official`. Версию закрепляет маркетплейс Anthropic. У плагина есть хук `SessionStart` (подсказка «как пользоваться скиллами») | нет |
+
+## Бонус (только по просьбе ученика)
+
+| Что | Источник | Лицензия | Как ставится |
+|---|---|---|---|
+| Teardown | github.com/elvarofficial/teardown, коммит a91262a | MIT | навык через `skills add` из закреплённого клона; библиотеки (three.js, esbuild, Playwright, ~70 МБ) `npm ci --ignore-scripts` по lock-файлу и браузер `npx playwright install chromium` (~150 МБ). Команда `npm install` из его SKILL.md не используется |
+| Anatomy | github.com/wheresryan22/anatomy, коммит 1482e84 | MIT | навык через `skills add`; перед этим удаляются `scripts/publish.mjs` и `publish.test.mjs` (публикация в чужую галерею). Нужен Chrome |
+| Игровые навыки | github.com/gamedev-skills/awesome-gamedev-agent-skills, коммит 19d93f9 (77 навыков и роутер) | Apache-2.0 | `skills add` только `router` и навыки выбранного движка (godot, unity, unreal, web = Phaser, PixiJS, three.js); все 77 сразу не ставим: каждый навык занимает место в контексте |
+
+## Остаточный риск (честно)
+
+- Транзитивные зависимости PyPI и npm пакетов верхнего уровня не закреплены хешами: ограничены датой (`--exclude-newer`), для graphify только готовые сборки, у npm-пакетов отключены скрипты установки. Полная заморозка потребовала бы lock-файлов в плагине.
+- Superpowers берётся из официального маркетплейса Anthropic (на 06.12.2026 версия 7.0.2); скрипт версию не закрепляет, маркетплейс задаёт её сам. У плагина хук `SessionStart`, он работает в каждой сессии.
+- Teardown: `npx playwright install chromium` скачивает браузер (код из lock-файла).
+- Установщик uv (если нужен) ставится только с «да» ученика, предпочтительно через brew или winget.
+
+## Что осознанно не ставим
+
+- Официальные pdf/docx/xlsx: уже есть в Claude (решение Рамиса 06.12.2026).
+- Дизайн-скиллы: урок 5.
+- Пакет `agent-reach` с PyPI: это другой проект.
+- Плагин-версии без закрепления (`claude plugin marketplace add blader/humanizer`): ставят последнюю ветку, а не проверенный коммит.
+
+## Сколько занимает
+
+Семь инструментов: около минуты на хорошем интернете (загрузка Python 3.13 для uv и зависимостей graphify и Agent Reach — основная часть), до 1 ГБ на диске вместе с загрузками (кэш можно чистить). Всегда в контексте: описания навыков (find-skills, humanizer, graphify, agent-reach, superpowers — по ~50–150 токенов каждое).
