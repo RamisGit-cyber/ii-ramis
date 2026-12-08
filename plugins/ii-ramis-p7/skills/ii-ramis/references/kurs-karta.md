@@ -8,6 +8,7 @@
 | 2 | 02.12 | Cowork и проекты, настройки, Claude in Chrome, режимы разрешений (Manual, Auto, bypass), вкладка Code: Git, Node.js, Python, первый сайт на localhost | `kompyuter` |
 | 3 | 04.12 | Первый сайт в интернет: localhost → GitHub → Vercel → Supabase | `sait` |
 | 4 | 07.12 | Второй мозг (MD-файлы, CLAUDE.md, graphify) и базовый набор из 7 инструментов: graphify, Playwright, find-skills, Agent Reach, humanizer, Context7, Superpowers | `nabor` |
+| 5 | 09.12 | Дизайн-система (DESIGN.md), стиль и Refero, сайт по стилю, анимации (CSS, Motion, GSAP), агентный монтаж | `montazh` |
 
 ## Что проходили (чтобы отвечать на «что было на уроке N?»)
 

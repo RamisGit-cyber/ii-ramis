@@ -1,3 +1,11 @@
+## 1.2.0 — 2026-12-08 (урок 5, ЖДЁТ ревью безопасности и «да» Рамиса, не опубликовано)
+- Навык `nabor` расширен «Набором урока 5»: команды `design-check` и `design-install <имя|all>`. Фразы «проверь набор урока 5», «проверь, что стоит impeccable / emil-design-eng / apple-design / find-animation-opportunities / improve-animations / GSAP / Refero / HyperFrames».
+- Ставятся из первоисточников на закреплённых коммитах: emilkowalski/skills f1090be (emil-design-eng, apple-design, find-animation-opportunities, improve-animations), pbakaus/impeccable 9fadc41 (только скилл), greensock/gsap-skills aed9cfd, heygen-com/hyperframes b4cc674 (v0.9.19), referodesign/refero_skill 89174b8 (v1.0.4, MIT).
+- Refero: скилл ставится сразу; MCP-коннектор `https://api.refero.design/mcp` добавляется командой `claude mcp add`, но работает только на платном тарифе Refero (вход через аккаунт в браузере). Без тарифа есть бесплатный путь: скриншот и каталог styles.refero.design.
+- Навык `montazh` (агентный монтаж: критик, стили, референсы) перенесён из основного плагина.
+- Скрипты не трогают `~/.claude/settings.json`. Windows-версия (`nabor.ps1`) для урока 5 НЕ расширена и не проверена.
+- Версия в хуке сводок выровнена: p7-1.2.0.
+
 ## 1.1.0 — 2026-12-06 (урок 4)
 - Новый навык `nabor`: «Базовый набор урока 4». Фразы «проверь базовый набор», «поставь базовый набор», «проверь, что стоит X»: Claude проверяет и ставит graphify, Playwright, find-skills, Agent Reach, humanizer, Context7, Superpowers, потом показывает итог ✅/❌. Ученик ничего не устанавливает руками.
 - Чужого кода в плагине нет: навыки ставятся из первоисточников на закреплённых коммитах (find-skills, humanizer), graphify и Playwright MCP на закреплённых версиях, Agent Reach из релиза v1.6.1 со сверкой SHA-256, Superpowers из официального маркетплейса Anthropic, Context7 как удалённый MCP без кода на компьютере. Скрипты `skills/nabor/scripts/nabor.sh` (Mac) и `nabor.ps1` (Windows, не проверено на реальной Windows).

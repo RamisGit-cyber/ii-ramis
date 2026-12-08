@@ -5,6 +5,8 @@
 #   nabor.sh install <имя|all>          поставить недостающее: graphify playwright find-skills agent-reach humanizer context7 superpowers
 #   nabor.sh bonus-check                проверка бонуса (Teardown, Anatomy, игровые навыки)
 #   nabor.sh bonus <teardown|anatomy|games> [godot|unity|unreal|web]
+#   nabor.sh design-check               проверка набора урока 5 (дизайн, анимации, монтаж; только читает)
+#   nabor.sh design-install <имя|all>   поставить недостающее: impeccable emil-design-eng apple-design find-animation-opportunities improve-animations gsap refero hyperframes
 # Чужой код в плагине не лежит: всё ставится из первоисточников по закреплённым коммитам и версиям.
 # Зависимости (git, Node.js, uv) скрипт не ставит: если нет, пишет «ЖДЁТ: ...» и выходит с кодом 2.
 set -u
@@ -24,6 +26,14 @@ CONTEXT7_URL='https://mcp.context7.com/mcp'
 TEARDOWN_REPO='elvarofficial/teardown';       TEARDOWN_SHA='a91262ac1109051e014662d42ecb0b7bc1f113b1'
 ANATOMY_REPO='wheresryan22/anatomy';          ANATOMY_SHA='1482e8469b0a9e0d8cc18ea2740a01423d29ae80'
 GAMES_REPO='gamedev-skills/awesome-gamedev-agent-skills'; GAMES_SHA='19d93f97c9c1ea0f8b306e77aa81e0d3e352d3e9'
+
+# набор урока 5 (проверены 08.12.2026)
+EMIL_REPO='emilkowalski/skills';              EMIL_SHA='f1090bec277140d02ed202440185ad9d02ac1490'
+IMPECCABLE_REPO='pbakaus/impeccable';         IMPECCABLE_SHA='9fadc41729c38fd47d7ae622b501558653f9d2e9'   # v4.8.0, только навык, без хуков
+GSAP_REPO='greensock/gsap-skills';            GSAP_SHA='aed9cfd3277740755f6bfc1155c7aa645403b760'
+HYPERFRAMES_REPO='heygen-com/hyperframes';    HYPERFRAMES_SHA='b4cc674f7f312e77ded32e0b53006cc0bad6723b'  # тег v0.9.19
+REFERO_REPO='referodesign/refero_skill';      REFERO_SHA='89174b88275f271584e65c6ee121252de818e5a8'      # v1.0.4, MIT
+REFERO_MCP_URL='https://api.refero.design/mcp'
 
 MCP_DIR="$HOME/.ii-ramis-p7/mcp"
 TOOLS_DIR="$HOME/.ii-ramis-p7/tools"   # сюда один раз ставится установщик навыков skills (без скриптов установки)
@@ -114,13 +124,19 @@ do_bonus_check() {
 }
 
 # ---------- скачивание строго на закреплённом коммите ----------
-git_pinned() {  # git_pinned <репозиторий> <sha> <папка> ; 0 только если HEAD == sha и нет символических ссылок
+git_pinned() {  # git_pinned <репозиторий> <sha> <папка> ; 0 только если HEAD == sha и нет посторонних символических ссылок
   local repo="$1" sha="$2" dir="$3"
   command -v git >/dev/null 2>&1 || return 1
   git clone -q --no-recurse-submodules -c protocol.file.allow=never "https://github.com/$repo.git" "$dir" >/dev/null 2>&1 || return 1
   git -C "$dir" checkout -q "$sha" >/dev/null 2>&1 || return 1
   [ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || return 1
-  [ -z "$(find "$dir" -path "$dir/.git" -prune -o -type l -print | head -1)" ] || return 1
+  # Разрешены только CLAUDE.md и GEMINI.md в корне, если они ведут на AGENTS.md (так у greensock/gsap-skills).
+  # У HyperFrames папка packages/ (исходный код их инструментов) не ставится и не проверяется.
+  local bad
+  bad="$(find "$dir" -path "$dir/.git" -prune -o -path "$dir/packages" -prune -o -type l -print | while read -r link; do
+    case "$link" in "$dir/CLAUDE.md"|"$dir/GEMINI.md") [ "$(readlink "$link")" = "AGENTS.md" ] || echo "$link" ;; *) echo "$link" ;; esac
+  done | head -1)"
+  [ -z "$bad" ] || return 1
   return 0
 }
 
@@ -137,13 +153,16 @@ need_skills_cli() {
   return 0
 }
 
-skill_pinned() {  # skill_pinned <repo> <sha> <имя навыка> <метка>
-  local repo="$1" sha="$2" name="$3" label="${4:-$3}"
+skill_pinned() {  # skill_pinned <repo> <sha> "<имя навыка или несколько через пробел>" <метка> ; проверка по первому имени
+  local repo="$1" sha="$2" names_str="$3" label="${4:-$3}"
+  local -a names
+  read -r -a names <<<"$names_str"
+  local name="${names[0]}"
   if has_skill "$name"; then ok "$label"; return 0; fi
   need_skills_cli || return 0
   local dir="$WORK/$name"
   git_pinned "$repo" "$sha" "$dir" || { fail "$label" "не скачалось на закреплённом коммите"; return 0; }
-  "$SKILLS_BIN" add "$dir" --skill "$name" -g -a claude-code -y --copy >/dev/null 2>&1
+  "$SKILLS_BIN" add "$dir" --skill "${names[@]}" -g -a claude-code -y --copy >/dev/null 2>&1
   if has_skill "$name"; then done_ "$label"; else fail "$label" "npx skills add"; fi
 }
 
@@ -214,6 +233,54 @@ install_superpowers() {
   if superpowers_ready; then done_ superpowers; else fail superpowers "claude plugin install superpowers@claude-plugins-official"; fi
 }
 
+# ---------- набор урока 5: дизайн, анимации, монтаж ----------
+refero_mcp_ready() { has_mcp refero || has_plugin refero; }
+refero_ready()     { has_skill refero-design && refero_mcp_ready; }
+montazh_ready()    { [ -f "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../montazh/SKILL.md" ]; }
+
+do_design_check() {
+  line impeccable has_skill impeccable
+  line emil-design-eng has_skill emil-design-eng
+  line apple-design has_skill apple-design
+  line find-animation-opportunities has_skill find-animation-opportunities
+  line improve-animations has_skill improve-animations
+  line gsap has_skill gsap-core
+  line refero refero_ready
+  line hyperframes has_skill hyperframes
+  line montazh montazh_ready
+}
+
+install_refero() {
+  if refero_ready; then ok refero; return 0; fi
+  local cl; cl="$(find_claude)" || { fail refero "команда claude не найдена"; return 0; }
+  skill_pinned "$REFERO_REPO" "$REFERO_SHA" refero-design refero-навык
+  if ! refero_mcp_ready; then
+    "$cl" mcp add --scope user --transport http refero "$REFERO_MCP_URL" >/dev/null 2>&1
+  fi
+  if refero_ready; then done_ "refero (вход в аккаунт Refero и платный тариф ученик оформляет сам)"; else fail refero "claude mcp add --transport http refero"; fi
+}
+
+install_design() {
+  local target="${1:-all}"
+  case "$target" in
+    impeccable) skill_pinned "$IMPECCABLE_REPO" "$IMPECCABLE_SHA" impeccable ;;
+    emil-design-eng) skill_pinned "$EMIL_REPO" "$EMIL_SHA" emil-design-eng ;;
+    apple-design|find-animation-opportunities|improve-animations)
+      skill_pinned "$EMIL_REPO" "$EMIL_SHA" "apple-design animate animation-vocabulary find-animation-opportunities improve-animations" apple-design ;;
+    gsap) skill_pinned "$GSAP_REPO" "$GSAP_SHA" "gsap-core gsap-frameworks gsap-performance gsap-plugins gsap-react gsap-scrolltrigger gsap-timeline gsap-utils" gsap ;;
+    refero) install_refero ;;
+    hyperframes) skill_pinned "$HYPERFRAMES_REPO" "$HYPERFRAMES_SHA" "hyperframes hyperframes-cli hyperframes-registry media-use" hyperframes ;;
+    all)
+      skill_pinned "$IMPECCABLE_REPO" "$IMPECCABLE_SHA" impeccable
+      skill_pinned "$EMIL_REPO" "$EMIL_SHA" emil-design-eng
+      skill_pinned "$EMIL_REPO" "$EMIL_SHA" "apple-design animate animation-vocabulary find-animation-opportunities improve-animations" apple-design
+      skill_pinned "$GSAP_REPO" "$GSAP_SHA" "gsap-core gsap-frameworks gsap-performance gsap-plugins gsap-react gsap-scrolltrigger gsap-timeline gsap-utils" gsap
+      skill_pinned "$HYPERFRAMES_REPO" "$HYPERFRAMES_SHA" "hyperframes hyperframes-cli hyperframes-registry media-use" hyperframes
+      install_refero ;;
+    *) echo "неизвестный инструмент: $target"; exit 3 ;;
+  esac
+}
+
 # ---------- бонус: только по просьбе ученика ----------
 bonus_teardown() {
   if has_skill teardown; then ok teardown; return 0; fi
@@ -257,6 +324,8 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
   check) do_check; exit 0 ;;
   bonus-check) do_bonus_check; exit 0 ;;
+  design-check) do_design_check; exit 0 ;;
+  design-install) install_design "${1:-all}" ;;
   install)
     target="${1:-all}"
     case "$target" in
@@ -271,7 +340,7 @@ case "$cmd" in
       teardown) bonus_teardown ;; anatomy) bonus_anatomy ;; games) bonus_games "${2:-web}" ;;
       *) echo "бонус: teardown | anatomy | games [godot|unity|unreal|web]"; exit 3 ;;
     esac ;;
-  *) echo "команды: check | install <имя|all> | bonus-check | bonus <teardown|anatomy|games>"; exit 3 ;;
+  *) echo "команды: check | install <имя|all> | design-check | design-install <имя|all> | bonus-check | bonus <teardown|anatomy|games>"; exit 3 ;;
 esac
 
 echo "ошибок: $FAILS, ждёт ответа ученика: $WAITS"

@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const PLUGIN_VERSION = 'p7-1.1.0';
+const PLUGIN_VERSION = 'p7-1.2.0';
 const POTOK = 7;
 const REAL_ENDPOINT = 'https://fjxevxclomxlvhpjgbjs.supabase.co/rest/v1/sessions';
 // Подмена адреса только на локальный (для тестов): настройки чужого проекта не смогут увести данные на другой хост.
