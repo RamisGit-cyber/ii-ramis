@@ -190,3 +190,68 @@ def probe(path):
 def load_json(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
+
+
+MIN_WORD = 0.08  # слово короче 80 мс резка и субтитры не поймают
+
+
+def normalize_words(words):
+    """Слова с нулевой длиной (s == e) растягиваем минимум до 80 мс: до начала следующего слова,
+    а если места нет, сдвигаем начало назад к концу прошлого. Поле fixed=true помечает исправленные."""
+    result = [dict(word) for word in words]
+    for index, word in enumerate(result):
+        if word["e"] - word["s"] >= MIN_WORD - 1e-9:
+            continue
+        following = result[index + 1]["s"] if index + 1 < len(result) else None
+        previous = result[index - 1]["e"] if index > 0 else 0.0
+        end = word["s"] + MIN_WORD
+        if following is not None and end > following:
+            end = max(word["e"], following)
+        start = word["s"]
+        if end - start < MIN_WORD:
+            start = max(previous, end - MIN_WORD)
+        word["s"], word["e"] = round(start, 2), round(max(end, start + 0.01), 2)
+        word["fixed"] = True
+    return result
+
+
+def has_audio(info):
+    return any(stream.get("codec_type") == "audio" for stream in info.get("streams", []))
+
+
+def source_size(info):
+    """Размер картинки видео с учётом поворота телефона (ширина, высота) или None."""
+    video = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    if not video or not video.get("width") or not video.get("height"):
+        return None
+    width, height = int(video["width"]), int(video["height"])
+    rotation = 0
+    try:
+        rotation = int(float((video.get("tags") or {}).get("rotate", 0)))
+    except (TypeError, ValueError):
+        pass
+    for side in video.get("side_data_list") or []:
+        if "rotation" in side:
+            rotation = int(float(side["rotation"]))
+    if abs(rotation) % 180 == 90:
+        width, height = height, width
+    return width, height
+
+
+def low_resolution_note(info):
+    """Одна строка ученику, если исходник мельче 1080x1920 (после увеличения до кадра картинка мягче)."""
+    size = source_size(info)
+    if not size:
+        return None
+    width, height = size
+    if max(W / width, H / height) > 1.02:
+        return (f"ВНИМАНИЕ: исходник {width}x{height}, меньше 1080x1920: картинка в ролике будет мягче. "
+                "Лучше снять вертикально в Full HD (в настройках камеры телефона 1080p или 4K).")
+    return None
+
+
+def use_backdrop(style):
+    """Подложка под субтитрами включена по умолчанию (тонкий текст на коже и руках не читается); выключить: backdrop=false."""
+    if "backdrop" in style:
+        return bool(style["backdrop"])
+    return style.get("preset") != "afisha"

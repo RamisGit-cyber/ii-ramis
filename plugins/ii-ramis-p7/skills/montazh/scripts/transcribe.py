@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-from common import inside, media_file, own_output, write_text
+from common import has_audio, inside, low_resolution_note, media_file, normalize_words, own_output, probe, write_text
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 os.environ.setdefault("DO_NOT_TRACK", "1")
@@ -43,6 +43,12 @@ def main():
     if not inside(project, video) or not os.path.isfile(video):
         sys.exit("Видео должно лежать внутри папки проекта")
     media_file(project, video)  # настоящее видео или звук, а не плейлист под видом .mp4
+    media_info = probe(video)
+    if not has_audio(media_info):
+        sys.exit("В видео нет звука: запишите со звуком или пришлите голос отдельно.")
+    note = low_resolution_note(media_info)
+    if note:
+        print(note)
     if not out_path.endswith(".json") or not inside(os.path.join(project, "_монтаж"), out_path):
         sys.exit("Результат пишется только в .json внутри папки _монтаж проекта")
     own_output(project, out_path)  # не по ссылке и не за пределы проекта
@@ -59,6 +65,7 @@ def main():
         lines.append(f"[{segment.start:6.2f}-{segment.end:6.2f}] {segment.text.strip()}")
         for word in segment.words or []:
             words.append({"w": word.word.strip(), "s": round(word.start, 2), "e": round(word.end, 2)})
+    words = normalize_words(words)  # слова с нулевой длиной растягиваем, иначе резка пауз их не увидит
     write_text(project, out_path, json.dumps(
         {"language": info.language, "duration": round(info.duration, 2), "words": words}, ensure_ascii=False, indent=1))
     print(f"Язык: {info.language}, длина: {info.duration:.1f} с, слов: {len(words)}")

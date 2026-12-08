@@ -1,6 +1,9 @@
 """Критик: объективная проверка готового ролика. Глазами кадры потом смотрит Claude (references/kritik.md).
 
 Запуск: uv run critic.py <папка-проекта> <план.json>
+Режим «Про» (готовый MP4, субтитров ASS нет): uv run critic.py --pro <final.mp4>
+  проверяет формат, громкость, провалы звука, события кадра чаще чем раз в 3 с и рисует кадры каждые 2 с
+  рядом с файлом в папке <имя>-критик/ (субтитры и вставки глазами по чек-листу references/kritik.md).
 Проверяет: формат и длину, безопасную зону Instagram, лицо, контраст, цифровой звук (громкость, перегруз, провалы),
 границы резки (не режем слова), хук в первые секунды. Рисует кадры каждые 2 с в _монтаж/<имя>/кадры/.
 Пишет только в _монтаж/<имя>/. Выход: строки ПРОВАЛ / ВНИМАНИЕ / ОК и файл отчёт-критика.json.
@@ -11,7 +14,9 @@ import re
 import subprocess
 import sys
 
-from common import clean_face, H, SAFE, W, ffmpeg_ok, ffmpeg_text, guarded, inside, load_json, need, own_output, probe, require_no_links, write_text
+import math
+
+from common import clean_face, H, SAFE, W, ffmpeg_ok, ffmpeg_text, guarded, inside, load_json, need, normalize_words, own_output, probe, require_no_links, use_backdrop, write_text
 
 SAMPLE_FPS = 2
 SMALL_W, SMALL_H = 540, 960
@@ -270,7 +275,7 @@ def check_cuts(workdir, problems, notes):
     if not (os.path.isfile(transcript) and os.path.isfile(cut_plan)):
         notes.append("ВНИМАНИЕ: нет расшифровки, проверить резку по словам не смог")
         return
-    words = load_json(transcript)["words"]
+    words = normalize_words(load_json(transcript)["words"])
     segments = load_json(cut_plan)["segments"]
     bad = []
     for start, end in segments:
@@ -303,7 +308,67 @@ def make_frames(workdir):
     return frames
 
 
+EVENT_LEVEL = 0.02   # доля изменения кадра, с которой считаем, что в кадре что-то произошло
+MAX_QUIET = 3.0      # дольше этого кадр без событий = «дыра» (говорящая голова: событие каждые 2-3 с)
+
+
+def event_times(final):
+    """Моменты, когда картинка заметно меняется (вставка, смена плана, новая карточка субтитров)."""
+    report = ffmpeg_text(["-i", final, "-an", "-vf", f"scale=180:320,select='gt(scene,{EVENT_LEVEL})',showinfo",
+                          "-f", "null", os.devnull])
+    return sorted(float(t) for t in re.findall(r"pts_time:([\d.]+)", report))
+
+
+def check_events(final, duration, problems, notes):
+    times = [0.0] + event_times(final) + [duration]
+    gaps = [(a, b - a) for a, b in zip(times, times[1:]) if b - a > MAX_QUIET]
+    if gaps:
+        where = ", ".join(f"{a:.1f}-{a + d:.1f} с" for a, d in gaps[:8]) + (" ..." if len(gaps) > 8 else "")
+        notes.append(f"ВНИМАНИЕ: больше {MAX_QUIET:.0f} с без изменений кадра: {where}; нужна вставка, смена плана или новая карточка "
+                     "(проверь по кадрам: если там меняются субтитры, скрипт мог не заметить)")
+    else:
+        notes.append(f"ОК: кадр меняется не реже раза в {MAX_QUIET:.0f} с (событий: {len(times) - 2})")
+
+
+def pro_frames(final, out_dir, duration):
+    own_output(os.path.dirname(final), out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    require_no_links(os.path.dirname(final), out_dir)
+    ffmpeg_ok(["-i", final, "-vf", "fps=0.5,scale=540:-2", os.path.join(out_dir, "кадр_%02d.png")])
+    rows = max(1, math.ceil(math.ceil(duration / 2) / 6))
+    sheet = os.path.join(out_dir, "лист-кадров.png")
+    ffmpeg_ok(["-i", final, "-vf", f"fps=0.5,scale=270:-2,tile=6x{rows}", "-frames:v", "1", sheet])
+    return sheet
+
+
+def pro_main(args):
+    if len(args) != 1:
+        sys.exit(__doc__)
+    need("ffmpeg"), need("ffprobe")
+    final = os.path.abspath(args[0])
+    if not os.path.isfile(final) or os.path.islink(final):
+        sys.exit("Нет такого MP4 (или это ссылка). Пример: critic.py --pro _монтаж/reel-1/pro/reel-pro.mp4")
+    project = os.path.dirname(final)
+    stem = re.sub(r"[^\w\-]+", "_", os.path.splitext(os.path.basename(final))[0], flags=re.U).strip("_") or "reel"
+    out_dir = os.path.join(project, f"{stem}-критик")
+    problems, notes = [], []
+    duration = check_format(final, problems, notes)
+    check_sound(final, duration, problems, notes)
+    check_events(final, duration, problems, notes)
+    sheet = pro_frames(final, out_dir, duration)
+    notes.append("ГЛАЗАМИ (скрипт это не видит): субтитры не на лице и не на рту; не в нижних ~420 px (ниже y=1500) и не в правом "
+                 "крае (кнопки Instagram, x правее 940); вставки не закрывают лицо; текст читается на коже и руках; нет пустых карточек")
+    report = {"verdict": "ПРОВАЛ" if problems else "ПРОЙДЕНО", "problems": problems, "notes": notes,
+              "frames": out_dir, "contact_sheet": sheet}
+    write_text(project, os.path.join(out_dir, "отчёт-критика.json"), json.dumps(report, ensure_ascii=False, indent=1))
+    print("\n".join(problems + notes))
+    print(f"\nИтог автоматической проверки: {report['verdict']} (лицо и субтитры дальше смотришь глазами)")
+    print(f"Кадры каждые 2 с: {out_dir}\nЛист кадров: {sheet}")
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--pro":
+        return pro_main(sys.argv[2:])
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     need("ffmpeg"), need("ffprobe")
@@ -322,7 +387,7 @@ def main():
     layout = load_json(cut_plan_path) if os.path.isfile(cut_plan_path) else {}
     problems, notes = [], []
     duration = check_format(final, problems, notes)
-    sample_count = check_picture(workdir, clean_face(plan.get("face")), bool(plan.get("inserts")), bool(plan.get("style", {}).get("backdrop")), layout, problems, notes)
+    sample_count = check_picture(workdir, clean_face(plan.get("face")), bool(plan.get("inserts")), use_backdrop(plan.get("style", {})), layout, problems, notes)
     check_sound(final, duration, problems, notes)
     check_cuts(workdir, problems, notes)
     for name in ("лист-кадров.png",):

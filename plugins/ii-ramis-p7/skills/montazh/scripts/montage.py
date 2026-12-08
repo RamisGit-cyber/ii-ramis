@@ -15,7 +15,7 @@ import sys
 import math
 
 import layouts
-from common import H, SAFE, W, clean_face, copy_fonts, limit_count, write_bytes, ffmpeg_ok, ffmpeg_text, inside, load_json, media_file, need, number, own_output, probe, require_no_links, write_text
+from common import H, SAFE, W, clean_face, copy_fonts, limit_count, low_resolution_note, normalize_words, use_backdrop, write_bytes, ffmpeg_ok, ffmpeg_text, inside, load_json, media_file, need, number, own_output, probe, require_no_links, write_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS_SRC = os.path.join(os.path.dirname(HERE), "fonts")
@@ -88,8 +88,8 @@ def build_ass(cards, style, windows, face, mask=False, layer="front"):
     margin_l, margin_r = SAFE["left"] + 10, W - SAFE["right"] + 10
     accent = hex_to_ass(style.get("accent", "#FFD400"))
     text_color = hex_to_ass(style.get("text", "#FFFFFF"))
-    backdrop = bool(style.get("backdrop", False))
-    border_style, outline, back = (3, 14, "&H70000000") if backdrop else (1, 0, "&H90000000")
+    backdrop = use_backdrop(style)  # по умолчанию тёмная плашка; без неё сильная тёмная обводка
+    border_style, outline, back = (3, 14, "&H70000000") if backdrop else (1, 6, "&H00000000")
     head = (
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {W}\nPlayResY: {H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
@@ -152,11 +152,17 @@ def build_base(project, plan, workdir, segments):
     source = media_file(project, plan["source"])
     info = probe(source)
     if not any(s["codec_type"] == "audio" for s in info["streams"]):
-        sys.exit("В исходном видео нет звука, говорящую голову без речи не смонтировать.")
+        sys.exit("В видео нет звука: запишите со звуком или пришлите голос отдельно.")
+    note = low_resolution_note(info)
+    if note:
+        print(note)
     crop_x = number(plan.get("crop_x", 0.5), 0.0, 1.0, "crop_x")
+    frame = plan.get("frame") or {}
+    zoom = number(frame.get("zoom", 1.0), 1.0, 1.6, "frame.zoom")  # «наезд»: кадрирование без полос, картинка крупнее
+    crop_y = number(frame.get("crop_y", 0.5), 0.0, 1.0, "frame.crop_y")  # 0 оставить верх кадра, 1 оставить низ (лицо поднимается)
     fit = (
-        f"fps=30,scale={W}:{H}:force_original_aspect_ratio=increase,"
-        f"crop={W}:{H}:(iw-{W})*{crop_x}:(ih-{H})*0.5,setsar=1,format=yuv420p"
+        f"fps=30,scale={int(W * zoom)}:{int(H * zoom)}:force_original_aspect_ratio=increase,"
+        f"crop={W}:{H}:(iw-{W})*{crop_x}:(ih-{H})*{crop_y},setsar=1,format=yuv420p"
     )
     inputs, parts, labels = [], [], ""
     for index, (start, end) in enumerate(segments):  # каждый кусок читается отдельно: так не копится память
@@ -168,16 +174,21 @@ def build_base(project, plan, workdir, segments):
             f"afade=t=in:d={fade:.3f},afade=t=out:st={end - start - fade:.3f}:d={fade:.3f}[a{index}]"
         )
         labels += f"[v{index}][a{index}]"
-    frame = plan.get("frame") or {}
-    zoom = number(frame.get("scale", 1.0), 0.7, 1.0, "frame.scale")
-    if zoom < 1.0:  # «отъезд»: человек меньше и выше, снизу освобождается место под субтитры; фон — размытая копия того же кадра
-        small_w = int(W * zoom) // 2 * 2
+    shrink = number(frame.get("scale", 1.0), 0.7, 1.0, "frame.scale")
+    if shrink < 1.0:  # «отъезд»: человек меньше и выше, снизу освобождается место под субтитры
+        small_w = int(W * shrink) // 2 * 2
         top = int(number(frame.get("top", 40), 0, 400, "frame.top"))
         parts.append(f"{labels}concat=n={len(segments)}:v=1:a=1[vc][ac]")
-        parts.append(
-            "[vc]split=2[fa][fb];[fb]boxblur=30:3[bg];"
-            f"[fa]scale={small_w}:-2[fg];[bg][fg]overlay=(W-w)/2:{top}[v]"
-        )
+        if frame.get("bg") == "blur":  # размытая копия кадра по бокам (по умолчанию её нет: полосы выглядят дёшево)
+            parts.append(
+                "[vc]split=2[fa][fb];[fb]boxblur=30:3[bg];"
+                f"[fa]scale={small_w}:-2[fg];[bg][fg]overlay=(W-w)/2:{top}[v]"
+            )
+        else:  # однотонный тёмный фон
+            parts.append(
+                f"color=c=0x101010:s={W}x{H}:r=30[bg];[vc]scale={small_w}:-2[fg];"
+                f"[bg][fg]overlay=(W-w)/2:{top}:shortest=1[v]"
+            )
     else:
         parts.append(f"{labels}concat=n={len(segments)}:v=1:a=1[v][ac]")
     base = os.path.join(workdir, "base.mp4")
@@ -282,7 +293,7 @@ def build(project, plan_path):
     source = media_file(project, plan["source"])
     duration = float(probe(source)["format"]["duration"])
     transcript_path = os.path.join(workdir, "transcript.json")
-    words = load_json(transcript_path)["words"] if os.path.isfile(transcript_path) else []
+    words = normalize_words(load_json(transcript_path)["words"]) if os.path.isfile(transcript_path) else []
     segments = snap_segments(plan.get("keep") or [[0, duration]], words, duration)
     print("Куски (сек в исходнике):", [[round(a, 2), round(b, 2)] for a, b in segments])
     base = build_base(project, plan, workdir, segments)
