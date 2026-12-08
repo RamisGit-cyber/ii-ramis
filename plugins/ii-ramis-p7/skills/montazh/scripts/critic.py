@@ -16,7 +16,7 @@ import sys
 
 import math
 
-from common import clean_face, H, SAFE, W, ffmpeg_ok, ffmpeg_text, guarded, inside, load_json, need, normalize_words, own_output, probe, require_no_links, use_backdrop, write_text
+from common import clean_face, H, SAFE, W, ffmpeg_ok, ffmpeg_text, guarded, inside, load_json, media_file, need, normalize_words, own_output, probe, require_no_links, use_backdrop, write_text
 
 SAMPLE_FPS = 2
 SMALL_W, SMALL_H = 540, 960
@@ -349,6 +349,7 @@ def pro_main(args):
     if not os.path.isfile(final) or os.path.islink(final):
         sys.exit("Нет такого MP4 (или это ссылка). Пример: critic.py --pro _монтаж/reel-1/pro/reel-pro.mp4")
     project = os.path.dirname(final)
+    final = media_file(project, os.path.basename(final))
     stem = re.sub(r"[^\w\-]+", "_", os.path.splitext(os.path.basename(final))[0], flags=re.U).strip("_") or "reel"
     out_dir = os.path.join(project, f"{stem}-критик")
     problems, notes = [], []
