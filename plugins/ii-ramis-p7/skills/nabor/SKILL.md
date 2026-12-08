@@ -33,8 +33,8 @@ description: Базовый набор урока 4 (7 поток): graphify, Pl
 
 ## «Проверь набор урока 5» / «поставь набор урока 5» (дизайн, анимации, монтаж)
 
-То же, что выше, но командами `design-check` и `design-install <имя|all>` (имена: impeccable, emil-design-eng, apple-design, find-animation-opportunities, improve-animations, gsap, refero, hyperframes). Итог показывай строкой ✅/❌ на инструмент; монтаж (`montazh`) идёт вместе с плагином, его проверь по `~/.claude/plugins`/`claude plugin list`.
-- Refero: скилл ставится сам. Коннектор Refero работает только на платном тарифе (Pro, Team, Lifetime) и требует входа в аккаунт Refero в браузере. Ученику скажи честно: без тарифа пользуйся скриншотами и каталогом styles.refero.design; не уговаривай платить.
+То же, что выше, но командами `design-check` и `design-install <имя|all>` (имена: impeccable, emil-design-eng, apple-design, find-animation-opportunities, improve-animations, gsap; `all` ставит всё это, кроме Refero. Отдельной программы для видео в наборе нет: моушн для монтажа Claude пишет сам, на Playwright из базового набора, см. `montazh`). Итог показывай строкой ✅/❌ на инструмент; монтаж (`montazh`) идёт вместе с плагином, его проверь по `~/.claude/plugins`/`claude plugin list`.
+- Refero ставится отдельно, по вашему «да»: в «набор урока 5» (`design-install all`) он не входит. Спроси ученика один раз, нужен ли Refero; на «да» запусти `nabor.sh refero-install` (проверка: `design-check`, строка refero). Коннектор Refero работает только на платном тарифе (Pro, Team, Lifetime) и требует входа в аккаунт Refero в браузере. Ученику скажи честно: без тарифа пользуйся скриншотами и каталогом styles.refero.design; не уговаривай платить.
 - Ничего, кроме закреплённых источников, не ставь. После установки попроси закрыть и открыть приложение.
 - Windows: скрипт `nabor.ps1` для урока 5 пока не готов, скажи «ставим вручную по карточке на слайде» и дай команду со слайда.
 

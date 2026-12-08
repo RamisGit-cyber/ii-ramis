@@ -1,6 +1,6 @@
 """Маска человека для стиля «Афиша»: слово-тема встаёт ЗА человека.
 
-Запуск (только питоном из окружения маски, оно ставится по «да» ученика, см. nabor/references/ustanovka.md):
+Запуск (только питоном из окружения маски, эта версия плагина его не ставит):
     ~/.ii-ramis/mask/bin/python segment.py <папка проекта> _монтаж/<имя>/base.mp4 _монтаж/<имя>/mask.mp4
 
 Как у Монтажки: Robust Video Matting (MobileNetV3, ONNX) на обычном процессоре, прядями по волосам и без мерцания
@@ -130,8 +130,8 @@ def main():
     project = os.path.abspath(project)
     backend = pick_backend()
     if not backend:
-        sys.exit("Нет окружения маски (onnxruntime и модель RVM). Поставь его по разделу «Маска человека» в nabor/references/ustanovka.md "
-                 "и запусти этот скрипт питоном из ~/.ii-ramis/mask. Без маски стиль «Афиша» ставит слово-тему над головой.")
+        sys.exit("Нет окружения маски (onnxruntime и модель RVM). Маска необязательна, эта версия плагина её не ставит: продолжай без неё "
+                 "(если окружение у ученика уже есть, запусти скрипт питоном из ~/.ii-ramis/mask). Без маски стиль «Афиша» ставит слово-тему над головой.")
     common.need("ffmpeg")
     video = common.media_file(project, video_rel)
     mask_path = os.path.join(project, mask_rel)

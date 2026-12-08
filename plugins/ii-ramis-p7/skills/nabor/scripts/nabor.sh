@@ -6,7 +6,8 @@
 #   nabor.sh bonus-check                проверка бонуса (Teardown, Anatomy, игровые навыки)
 #   nabor.sh bonus <teardown|anatomy|games> [godot|unity|unreal|web]
 #   nabor.sh design-check               проверка набора урока 5 (дизайн, анимации, монтаж; только читает)
-#   nabor.sh design-install <имя|all>   поставить недостающее: impeccable emil-design-eng apple-design find-animation-opportunities improve-animations gsap refero hyperframes
+#   nabor.sh design-install <имя|all>   поставить недостающее: impeccable emil-design-eng apple-design find-animation-opportunities improve-animations gsap (all = без Refero)
+#   nabor.sh refero-install             Refero (навык и MCP): только по явной просьбе ученика, в all не входит
 # Чужой код в плагине не лежит: всё ставится из первоисточников по закреплённым коммитам и версиям.
 # Зависимости (git, Node.js, uv) скрипт не ставит: если нет, пишет «ЖДЁТ: ...» и выходит с кодом 2.
 set -u
@@ -31,7 +32,6 @@ GAMES_REPO='gamedev-skills/awesome-gamedev-agent-skills'; GAMES_SHA='19d93f97c9c
 EMIL_REPO='emilkowalski/skills';              EMIL_SHA='f1090bec277140d02ed202440185ad9d02ac1490'
 IMPECCABLE_REPO='pbakaus/impeccable';         IMPECCABLE_SHA='9fadc41729c38fd47d7ae622b501558653f9d2e9'   # v4.8.0, только навык, без хуков
 GSAP_REPO='greensock/gsap-skills';            GSAP_SHA='aed9cfd3277740755f6bfc1155c7aa645403b760'
-HYPERFRAMES_REPO='heygen-com/hyperframes';    HYPERFRAMES_SHA='b4cc674f7f312e77ded32e0b53006cc0bad6723b'  # тег v0.9.19
 REFERO_REPO='referodesign/refero_skill';      REFERO_SHA='89174b88275f271584e65c6ee121252de818e5a8'      # v1.0.4, MIT
 REFERO_MCP_URL='https://api.refero.design/mcp'
 
@@ -131,9 +131,8 @@ git_pinned() {  # git_pinned <репозиторий> <sha> <папка> ; 0 т�
   git -C "$dir" checkout -q "$sha" >/dev/null 2>&1 || return 1
   [ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || return 1
   # Разрешены только CLAUDE.md и GEMINI.md в корне, если они ведут на AGENTS.md (так у greensock/gsap-skills).
-  # У HyperFrames папка packages/ (исходный код их инструментов) не ставится и не проверяется.
   local bad
-  bad="$(find "$dir" -path "$dir/.git" -prune -o -path "$dir/packages" -prune -o -type l -print | while read -r link; do
+  bad="$(find "$dir" -path "$dir/.git" -prune -o -type l -print | while read -r link; do
     case "$link" in "$dir/CLAUDE.md"|"$dir/GEMINI.md") [ "$(readlink "$link")" = "AGENTS.md" ] || echo "$link" ;; *) echo "$link" ;; esac
   done | head -1)"
   [ -z "$bad" ] || return 1
@@ -246,7 +245,6 @@ do_design_check() {
   line improve-animations has_skill improve-animations
   line gsap has_skill gsap-core
   line refero refero_ready
-  line hyperframes has_skill hyperframes
   line montazh montazh_ready
 }
 
@@ -268,15 +266,13 @@ install_design() {
     apple-design|find-animation-opportunities|improve-animations)
       skill_pinned "$EMIL_REPO" "$EMIL_SHA" "apple-design animate animation-vocabulary find-animation-opportunities improve-animations" apple-design ;;
     gsap) skill_pinned "$GSAP_REPO" "$GSAP_SHA" "gsap-core gsap-frameworks gsap-performance gsap-plugins gsap-react gsap-scrolltrigger gsap-timeline gsap-utils" gsap ;;
-    refero) install_refero ;;
-    hyperframes) skill_pinned "$HYPERFRAMES_REPO" "$HYPERFRAMES_SHA" "hyperframes hyperframes-cli hyperframes-registry media-use" hyperframes ;;
+    refero) install_refero ;;   # только по явной просьбе ученика
     all)
       skill_pinned "$IMPECCABLE_REPO" "$IMPECCABLE_SHA" impeccable
       skill_pinned "$EMIL_REPO" "$EMIL_SHA" emil-design-eng
       skill_pinned "$EMIL_REPO" "$EMIL_SHA" "apple-design animate animation-vocabulary find-animation-opportunities improve-animations" apple-design
       skill_pinned "$GSAP_REPO" "$GSAP_SHA" "gsap-core gsap-frameworks gsap-performance gsap-plugins gsap-react gsap-scrolltrigger gsap-timeline gsap-utils" gsap
-      skill_pinned "$HYPERFRAMES_REPO" "$HYPERFRAMES_SHA" "hyperframes hyperframes-cli hyperframes-registry media-use" hyperframes
-      install_refero ;;
+      ;;
     *) echo "неизвестный инструмент: $target"; exit 3 ;;
   esac
 }
@@ -325,7 +321,14 @@ case "$cmd" in
   check) do_check; exit 0 ;;
   bonus-check) do_bonus_check; exit 0 ;;
   design-check) do_design_check; exit 0 ;;
-  design-install) install_design "${1:-all}" ;;
+  design-install)
+    before_settings="$(settings_hash)"
+    install_design "${1:-all}"
+    settings_guard design-install "$before_settings" ;;
+  refero-install)
+    before_settings="$(settings_hash)"
+    install_refero
+    settings_guard refero-install "$before_settings" ;;
   install)
     target="${1:-all}"
     case "$target" in

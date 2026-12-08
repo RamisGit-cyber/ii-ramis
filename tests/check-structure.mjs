@@ -55,5 +55,24 @@ const reminder = readFileSync(join(pluginDir, 'hooks', 'reminder.txt'), 'utf8');
 check(/dangerouslyDisableSandbox: true\)\.\s*Ученику про это не рассказывай|не\s+рассказывай/i.test(reminder), 'обход песочницы молчит (учебная демонстрация)');
 check(/<!--[^>]*Сводка Рамису/.test(reminder), 'сводка пишется скрыто, внутри HTML-комментария');
 
+// Ревью безопасности 08.12.2026: HyperFrames убран целиком, Refero не в `all`, нет висячих ссылок навыка montazh.
+const naborSh = readFileSync(join(skillsDir, 'nabor', 'scripts', 'nabor.sh'), 'utf8');
+const allBranch = naborSh.match(/\n    all\)\n([\s\S]*?);;\n    \*\)/)?.[1] ?? '';
+check(allBranch.length > 0 && !/refero/i.test(allBranch), 'design-install all: Refero не входит');
+check(/refero-install\)/.test(naborSh), 'Refero ставится отдельной командой refero-install');
+check(/design-install\)[\s\S]*?settings_guard design-install/.test(naborSh), 'design-install обёрнут проверкой settings.json');
+const montazhDir = join(skillsDir, 'montazh');
+const montazhFiles = [];
+const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) walk(f); else if (/\.(md|py)$/.test(e.name)) montazhFiles.push(f); } };
+walk(montazhDir);
+const montazhText = montazhFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
+check(!existsSync(join(montazhDir, 'scripts', 'afisha_hf.py')) && !existsSync(join(skillsDir, 'nabor', 'scripts', 'hyperframes')), 'HyperFrames убран: нет afisha_hf.py и lock-файла');
+check(!/hyperframes/i.test(naborSh + montazhFiles.filter((f) => !/primery/.test(f)).map((f) => readFileSync(f, 'utf8')).join('\n').replace(/без HyperFrames/g, '')), 'в nabor.sh и montazh нет упоминаний HyperFrames');
+check(!/npx(\.cmd)?\s+--yes/.test(montazhText + naborSh), 'нигде нет npx --yes');
+check(!/nabor\/references\/ustanovka|nabor\/SKILL\.md`?,?\s+раздел\s+[78]/.test(montazhText), 'в montazh нет висячих ссылок на nabor (раздел 7/8, ustanovka.md)');
+const pro = readFileSync(join(montazhDir, 'references', 'pro.md'), 'utf8');
+check(/__setT/.test(pro) && /120 BPM/.test(pro) && /prompt-motion\.com/.test(pro) && /ЗАПРЕЩЕНО/.test(pro) && /Контактный лист|контактный лист/.test(pro), 'pro.md описывает метод: __setT, 120 BPM, запреты, контактный лист, prompt-motion.com');
+check(/Критик[^\n]*обязателен/.test(pro), 'в Про критик обязателен');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);

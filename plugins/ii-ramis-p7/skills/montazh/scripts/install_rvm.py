@@ -1,7 +1,7 @@
 """Скачивает модель маски человека RVM (Robust Video Matting, MobileNetV3, ONNX) в ~/.ii-ramis/mask/models.
 
 Модель НЕ лежит в плагине. Источник официальный: GitHub-релиз v1.0.0 авторов (PeterL1n/RobustVideoMatting), лицензия GPL-3.0.
-Качается только по «да» ученика (см. nabor/references/ustanovka.md). Только https, до 25 МБ, SHA256 закреплён ниже."""
+Качается только по «да» ученика. Только https, до 25 МБ, SHA256 закреплён ниже."""
 import os
 import sys
 from pathlib import Path
