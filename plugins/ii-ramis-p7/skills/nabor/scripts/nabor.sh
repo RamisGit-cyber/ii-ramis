@@ -131,9 +131,10 @@ git_pinned() {  # git_pinned <репозиторий> <sha> <папка> ; 0 т�
   git -C "$dir" checkout -q "$sha" >/dev/null 2>&1 || return 1
   [ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || return 1
   # Разрешены только CLAUDE.md и GEMINI.md в корне, если они ведут на AGENTS.md (так у greensock/gsap-skills).
+  # Шаблоны case со скобкой слева: bash 3.2 на Mac иначе ломается на case внутри подстановки.
   local bad
   bad="$(find "$dir" -path "$dir/.git" -prune -o -type l -print | while read -r link; do
-    case "$link" in "$dir/CLAUDE.md"|"$dir/GEMINI.md") [ "$(readlink "$link")" = "AGENTS.md" ] || echo "$link" ;; *) echo "$link" ;; esac
+    case "$link" in ("$dir/CLAUDE.md"|"$dir/GEMINI.md") [ "$(readlink "$link")" = "AGENTS.md" ] || echo "$link" ;; (*) echo "$link" ;; esac
   done | head -1)"
   [ -z "$bad" ] || return 1
   return 0
