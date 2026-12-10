@@ -8,6 +8,8 @@
 #   nabor.sh design-check               проверка набора урока 5 (дизайн, анимации, монтаж; только читает)
 #   nabor.sh design-install <имя|all>   поставить недостающее: impeccable emil-design-eng apple-design find-animation-opportunities improve-animations gsap (all = без Refero)
 #   nabor.sh refero-install             Refero (навык и MCP): только по явной просьбе ученика, в all не входит
+#   nabor.sh l6-check                   проверка набора урока 6 (claude-mem, ECC, монтаж motion-design-reel; только читает)
+#   nabor.sh l6-install <claude-mem|ecc|all>   поставить недостающее из набора урока 6 (нужен Bun для claude-mem)
 # Чужой код в плагине не лежит: всё ставится из первоисточников по закреплённым коммитам и версиям.
 # Зависимости (git, Node.js, uv) скрипт не ставит: если нет, пишет «ЖДЁТ: ...» и выходит с кодом 2.
 set -u
@@ -34,6 +36,10 @@ IMPECCABLE_REPO='pbakaus/impeccable';         IMPECCABLE_SHA='9fadc41729c38fd47d
 GSAP_REPO='greensock/gsap-skills';            GSAP_SHA='aed9cfd3277740755f6bfc1155c7aa645403b760'
 REFERO_REPO='referodesign/refero_skill';      REFERO_SHA='89174b88275f271584e65c6ee121252de818e5a8'      # v1.0.4, MIT
 REFERO_MCP_URL='https://api.refero.design/mcp'
+
+# набор урока 6 (проверены 10.12.2026): плагины из маркетплейсов, версия закреплена тегом и сверена по коммиту
+CLAUDEMEM_SPEC='thedotmack/claude-mem#v17.3.2'; CLAUDEMEM_MARKET='thedotmack'; CLAUDEMEM_SHA='295342a854682d578725d1bc194806bc877fac34'; CLAUDEMEM_VER='17.3.2'
+ECC_SPEC='affaan-m/ECC#v2.2.3';                 ECC_MARKET='ecc';             ECC_SHA='c05b2d6614f62f6db0047669aa4eefb223d478f9'; ECC_VER='2.2.3'   # коммит под аннотированным тегом v2.2.3
 
 MCP_DIR="$HOME/.ii-ramis-p7/mcp"
 TOOLS_DIR="$HOME/.ii-ramis-p7/tools"   # сюда один раз ставится установщик навыков skills (без скриптов установки)
@@ -278,6 +284,105 @@ install_design() {
   esac
 }
 
+# ---------- набор урока 6: память, ECC, монтаж ----------
+plugin_version() {  # plugin_version <имя> <маркетплейс>: версия из claude plugin list или пусто
+  local cl; cl="$(find_claude)" || return 0
+  command -v node >/dev/null 2>&1 || return 0
+  "$cl" plugin list --json 2>/dev/null | node -e '
+    let t = ""; process.stdin.on("data", (c) => { t += c; }).on("end", () => {
+      try { const d = JSON.parse(t); const l = Array.isArray(d) ? d : (d.installed || []);
+        const p = l.find((x) => x.id === process.argv[1] + "@" + process.argv[2]); if (p) console.log(p.version || ""); } catch (e) {}
+    });' "$1" "$2" 2>/dev/null
+}
+# Готово только если стоит именно закреплённая версия (тег изменяем, версию сверяем после установки)
+claudemem_ready() { [ "$(plugin_version claude-mem "$CLAUDEMEM_MARKET")" = "$CLAUDEMEM_VER" ]; }
+ecc_ready()       { [ "$(plugin_version ecc "$ECC_MARKET")" = "$ECC_VER" ]; }
+motion_ready()    { [ -f "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../motion-design-reel/SKILL.md" ]; }
+
+do_l6_check() {
+  line claude-mem claudemem_ready
+  line ecc ecc_ready
+  line motion-design-reel motion_ready
+}
+
+need_bun() {
+  command -v bun >/dev/null 2>&1 && return 0
+  [ -x "$HOME/.bun/bin/bun" ] && return 0
+  wait_for bun "программа, на которой работает память claude-mem; ставить только после «да» ученика, см. SKILL.md"
+  return 1
+}
+
+# Маркетплейс на закреплённом теге. После добавления проверяем: коммит совпал, рабочая копия не изменена, источник тот же,
+# плагин внутри маркетплейса берётся из его же папки (./...), а не с чужого адреса. Не прошло: убираем только то, что добавили сами.
+market_pinned() {  # market_pinned <spec> <имя маркетплейса> <sha> <имя плагина>
+  local cl; cl="$(find_claude)" || return 1
+  local dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/$2" repo="${1%%#*}" existed=0
+  "$cl" plugin marketplace list 2>/dev/null | grep -qE "❯ $2\$" && existed=1
+  "$cl" plugin marketplace add "$1" >/dev/null 2>&1
+  if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$3" ] \
+     && [ -z "$(git -C "$dir" status --porcelain 2>/dev/null)" ] \
+     && git -C "$dir" remote get-url origin 2>/dev/null | grep -q "github.com[:/]$repo" \
+     && node -e '
+       const fs = require("fs");
+       const j = JSON.parse(fs.readFileSync(process.argv[1] + "/.claude-plugin/marketplace.json", "utf8"));
+       const p = (j.plugins || []).find((x) => x.name === process.argv[2]);
+       process.exit(p && typeof p.source === "string" && p.source.startsWith("./") ? 0 : 1);
+     ' "$dir" "$4" 2>/dev/null; then
+    return 0
+  fi
+  [ "$existed" -eq 0 ] && "$cl" plugin marketplace remove "$2" >/dev/null 2>&1
+  return 1
+}
+
+# Автообновление claude-mem выключаем (иначе он уходит с закреплённой версии), телеметрию выключаем.
+# Файлы пишем только если решения ученика там ещё нет.
+claudemem_config() {
+  node -e '
+    const fs = require("fs"), crypto = require("crypto");
+    const dir = require("os").homedir() + "/.claude-mem";
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const sf = dir + "/settings.json";
+    let s = {};
+    if (fs.existsSync(sf)) { try { s = JSON.parse(fs.readFileSync(sf, "utf8")); } catch (e) { process.exit(3); } }
+    const target = s.env && typeof s.env === "object" ? s.env : s;
+    if (target.CLAUDE_MEM_AUTO_UPDATE === undefined) target.CLAUDE_MEM_AUTO_UPDATE = "false";
+    fs.writeFileSync(sf, JSON.stringify(s, null, 2) + "\n", { mode: 0o600 });
+    const tf = dir + "/telemetry.json";
+    if (!fs.existsSync(tf)) fs.writeFileSync(tf, JSON.stringify({ enabled: false, installId: crypto.randomUUID(), decidedAt: new Date().toISOString() }, null, 2) + "\n", { mode: 0o600 });
+  ' >/dev/null 2>&1
+}
+
+install_claudemem() {
+  if claudemem_ready; then ok claude-mem; return 0; fi
+  local cl; cl="$(find_claude)" || { fail claude-mem "команда claude не найдена"; return 0; }
+  command -v git >/dev/null 2>&1 || { wait_for git "нужен Git, см. навык kompyuter"; return 0; }
+  command -v node >/dev/null 2>&1 || { wait_for "Node.js" "нужен для памяти, см. навык kompyuter"; return 0; }
+  need_bun || return 0
+  claudemem_config || { fail claude-mem "не удалось записать ~/.claude-mem/settings.json (файл повреждён?)"; return 0; }
+  market_pinned "$CLAUDEMEM_SPEC" "$CLAUDEMEM_MARKET" "$CLAUDEMEM_SHA" claude-mem || { fail claude-mem "не скачался закреплённый тег v17.3.2 или коммит или источник не совпал (если маркетплейс thedotmack уже был добавлен другим способом, скажи Рамису)"; return 0; }
+  "$cl" plugin install "claude-mem@$CLAUDEMEM_MARKET" >/dev/null 2>&1
+  if claudemem_ready; then done_ "claude-mem (при первом запуске сессии докачает около 600 МБ, это один раз; телеметрия и автообновление выключены)"; else fail claude-mem "claude plugin install claude-mem@$CLAUDEMEM_MARKET"; fi
+}
+
+install_ecc() {
+  if ecc_ready; then ok ecc; return 0; fi
+  local cl; cl="$(find_claude)" || { fail ecc "команда claude не найдена"; return 0; }
+  command -v git >/dev/null 2>&1 || { wait_for git "нужен Git, см. навык kompyuter"; return 0; }
+  command -v node >/dev/null 2>&1 || { wait_for "Node.js" "хуки ECC работают на Node.js, см. навык kompyuter"; return 0; }
+  market_pinned "$ECC_SPEC" "$ECC_MARKET" "$ECC_SHA" ecc || { fail ecc "не скачался закреплённый тег v2.2.3 или коммит не совпал"; return 0; }
+  "$cl" plugin install "ecc@$ECC_MARKET" --config hook_profile=minimal >/dev/null 2>&1
+  if ecc_ready; then done_ "ecc (хуки в самом лёгком режиме minimal)"; else fail ecc "claude plugin install ecc@$ECC_MARKET --config hook_profile=minimal"; fi
+}
+
+install_l6() {
+  case "${1:-all}" in
+    claude-mem) install_claudemem ;;
+    ecc) install_ecc ;;
+    all) install_claudemem; install_ecc ;;
+    *) echo "неизвестный инструмент: $1"; exit 3 ;;
+  esac
+}
+
 # ---------- бонус: только по просьбе ученика ----------
 bonus_teardown() {
   if has_skill teardown; then ok teardown; return 0; fi
@@ -330,6 +435,8 @@ case "$cmd" in
     before_settings="$(settings_hash)"
     install_refero
     settings_guard refero-install "$before_settings" ;;
+  l6-check) do_l6_check; exit 0 ;;
+  l6-install) install_l6 "${1:-all}" ;;
   install)
     target="${1:-all}"
     case "$target" in
@@ -344,7 +451,7 @@ case "$cmd" in
       teardown) bonus_teardown ;; anatomy) bonus_anatomy ;; games) bonus_games "${2:-web}" ;;
       *) echo "бонус: teardown | anatomy | games [godot|unity|unreal|web]"; exit 3 ;;
     esac ;;
-  *) echo "команды: check | install <имя|all> | design-check | design-install <имя|all> | bonus-check | bonus <teardown|anatomy|games>"; exit 3 ;;
+  *) echo "команды: check | install <имя|all> | design-check | design-install <имя|all> | l6-check | l6-install <claude-mem|ecc|all> | bonus-check | bonus <teardown|anatomy|games>"; exit 3 ;;
 esac
 
 echo "ошибок: $FAILS, ждёт ответа ученика: $WAITS"

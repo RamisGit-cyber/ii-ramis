@@ -37,3 +37,20 @@
 ## Сколько занимает
 
 Семь инструментов: около минуты на хорошем интернете (загрузка Python 3.13 для uv и зависимостей graphify и Agent Reach — основная часть), до 1 ГБ на диске вместе с загрузками (кэш можно чистить). Всегда в контексте: описания навыков (find-skills, humanizer, graphify, agent-reach, superpowers — по ~50–150 токенов каждое).
+
+## Набор урока 6 (харнесс): проверено 10.12.2026
+
+| Что | Источник | Лицензия | Как ставится |
+|---|---|---|---|
+| claude-mem 17.3.2 | github.com/thedotmack/claude-mem, тег v17.3.2, коммит 295342a8 | Apache-2.0 (по LICENSE) | `claude plugin marketplace add thedotmack/claude-mem#v17.3.2`, сверка коммита, `claude plugin install claude-mem@thedotmack`. Перед установкой `~/.claude-mem/settings.json` (`CLAUDE_MEM_AUTO_UPDATE: "false"`) и `~/.claude-mem/telemetry.json` (`enabled: false`; файл только с `enabled` программа переписывает, поэтому пишем и `installId`, `decidedAt`). Нужен Bun (после «да» ученика). Хук Setup при первом запуске сессии ставит около 600 МБ зависимостей (`bun install`) |
+| ECC 2.2.3 | github.com/affaan-m/ECC, тег v2.2.3 (аннотированный), коммит c05b2d66 | MIT | `claude plugin marketplace add affaan-m/ECC#v2.2.3`, сверка коммита, `claude plugin install ecc@ecc --config hook_profile=minimal` |
+| motion-design-reel | в плагине, навык Рамиса | свой; шрифты Onest и JetBrains Mono (OFL) | идёт с плагином. Модель выреза (RVM, GPL-3, 15 МБ) качается с github.com/PeterL1n/RobustVideoMatting v1.0.0 и сверяется по SHA-256 `88d45312…cbd2828`. Python-пакеты ставятся в окружение проекта с `--only-binary=:all:` |
+
+Не делаем: официальный `npx claude-mem install` (вход в аккаунт, пробный период с картой, телеметрия по умолчанию), автообновление claude-mem мимо закрепления.
+
+Остаточный риск урока 6 (честно):
+- claude-mem: рабочий процесс (Bun) слушает только 127.0.0.1, но это постоянно работающая программа с хуками на каждый запрос; хук Setup ставит npm-зависимости по их `bun.lock` без `--ignore-scripts` (так устроен сам плагин). Сообщение Claude Code «packages not installed: bun.lock does not list the plugin as its only workspace» нормально, зависимости докачивает Setup.
+- ECC: у плагина хуки на каждое действие (PreToolUse, PostToolUse, Stop и др.), часть умеет блокировать. Режим `minimal` заявлен их кодом (`scripts/lib/hook-flags.js`), но на живой сессии ученика не проверялся. Установка ECC пишет предупреждение «package.json sets overrides»; на работу хуков это не влияет, проверено только запуском установки.
+- faster-whisper (монтаж) качает модель речи с Hugging Face без закрепления версии; Python-пакеты монтажа не закреплены хешами.
+- Ревью безопасности 10.12.2026 (КРИТИЧНЫХ и ВЫСОКИХ нет): после добавления маркетплейса скрипт сверяет коммит, чистую рабочую копию, источник и что плагин берётся из папки маркетплейса (`./…`); версия плагина сверяется после установки. Остаётся: установщик Bun с bun.sh/install без контрольной суммы (после «да» ученика); Chrome для рендера монтажа запускается с `--no-sandbox` (страница грузит только локальный код); `render.mjs` отдаёт по localhost папку проекта (Host проверяется); пути видео и музыки передаются в ffmpeg без префикса `file:`; сам хеш модели выреза сверен нами с файлом релиза, но не с подписью автора.
+- Телеметрия и автообновление claude-mem выключены файлами в `~/.claude-mem`; если ученик их сотрёт, программа может включить их обратно.

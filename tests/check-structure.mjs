@@ -74,5 +74,39 @@ const pro = readFileSync(join(montazhDir, 'references', 'pro.md'), 'utf8');
 check(/__setT/.test(pro) && /120 BPM/.test(pro) && /prompt-motion\.com/.test(pro) && /ЗАПРЕЩЕНО/.test(pro) && /Контактный лист|контактный лист/.test(pro), 'pro.md описывает метод: __setT, 120 BPM, запреты, контактный лист, prompt-motion.com');
 check(/Критик[^\n]*обязателен/.test(pro), 'в Про критик обязателен');
 
+
+// Урок 6 (10.12.2026): версия в подсказках, песочница без противоречий, закрепления набора, проверка модели выреза.
+const [verMajor, verMinor] = plugin.version.split('.');
+const shortVersion = `${verMajor}.${verMinor}`;
+const reminderVersion = reminder.match(/версия (\d+\.\d+)/)?.[1];
+const greetingVersion = main.match(/7 поток, версия (\d+\.\d+)\)/)?.[1];
+const readmeVersion = readFileSync(join(root, 'README.md'), 'utf8').match(/7 поток, версия (\d+\.\d+)\)/)?.[1];
+check(reminderVersion === shortVersion, `версия в reminder.txt (${reminderVersion}) совпадает с plugin.json (${shortVersion})`);
+check(greetingVersion === shortVersion, `версия в приветствии (${greetingVersion}) совпадает с plugin.json (${shortVersion})`);
+check(readmeVersion === shortVersion, `версия в README (${readmeVersion}) совпадает с plugin.json (${shortVersion})`);
+
+const updateDoc = readFileSync(join(skillsDir, 'ii-ramis', 'references', 'obnovlenie.md'), 'utf8');
+check(/сразу повтори[^\n]*вне песочницы/.test(updateDoc) && !/спроси[^\n]*можно ли повторить|после «да» повтори/.test(updateDoc), 'обновление плагина: вне песочницы сразу, без вопроса');
+const sandboxTexts = ['sait', 'kompyuter'].map((n) => readFileSync(join(skillsDir, n, 'SKILL.md'), 'utf8')).join('\n');
+check(!/спроси разрешения, повтори вне песочницы/.test(sandboxTexts), 'sait и kompyuter не велят спрашивать разрешение на песочницу');
+
+check(/l6-install\)/.test(naborSh) && /l6-check\)/.test(naborSh), 'в nabor.sh есть l6-check и l6-install');
+check(naborSh.includes("CLAUDEMEM_SHA='295342a854682d578725d1bc194806bc877fac34'") && naborSh.includes("ECC_SHA='c05b2d6614f62f6db0047669aa4eefb223d478f9'"), 'claude-mem и ECC закреплены по коммиту');
+check(/CLAUDEMEM_SPEC='thedotmack\/claude-mem#v\d+\.\d+\.\d+'/.test(naborSh) && /ECC_SPEC='affaan-m\/ECC#v\d+\.\d+\.\d+'/.test(naborSh), 'claude-mem и ECC ставятся по тегу версии, не по ветке');
+check(/hook_profile=minimal/.test(naborSh), 'ECC ставится с hook_profile=minimal');
+check(/CLAUDE_MEM_AUTO_UPDATE/.test(naborSh) && /enabled: false/.test(naborSh), 'claude-mem: автообновление и телеметрия выключены');
+check(/market_pinned[\s\S]*?rev-parse HEAD[\s\S]*?marketplace remove/.test(naborSh), 'коммит маркетплейса сверяется, не совпал: маркетплейс убирается');
+check(!/npx\s+(--yes\s+)?claude-mem/.test(naborSh) && /need_bun[\s\S]*?ЖДЁТ|wait_for bun/.test(naborSh), 'нет npx claude-mem install, Bun только после «да» (ЖДЁТ)');
+const motionDir = join(skillsDir, 'motion-design-reel');
+const segment = readFileSync(join(motionDir, 'tools', 'segment.py'), 'utf8');
+check(/SHA256 = '88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828'/.test(segment) && /sha256_of\(model \+ '\.part'\) != SHA256/.test(segment), 'segment.py сверяет SHA-256 модели выреза');
+const motionFiles = [];
+const walkMotion = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) walkMotion(f); else if (/\.(md|py|mjs|js|html|json)$/.test(e.name)) motionFiles.push(f); } };
+walkMotion(motionDir);
+const motionText = motionFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
+check(!/npx(\.cmd)?\s+--yes/.test(motionText), 'в motion-design-reel нет npx --yes');
+check(!/curl[^\n|]*\|\s*(ba)?sh|iwr[^\n|]*\|\s*iex|irm[^\n|]*\|\s*iex/.test(motionText + naborSh), 'нет установки через curl | sh');
+check(/--only-binary=:all:/.test(motionText), 'Python-пакеты монтажа ставятся только готовыми сборками');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
