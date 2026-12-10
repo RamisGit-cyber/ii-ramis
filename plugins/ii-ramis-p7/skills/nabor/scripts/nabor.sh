@@ -16,6 +16,7 @@ set -u
 
 export DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 NPM_CONFIG_UPDATE_NOTIFIER=false
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export GIT_TERMINAL_PROMPT=0   # git никогда не ждёт логин с клавиатуры
 
 # ---------- закреплённые версии (проверены 06.12.2026) ----------
 SKILLS_CLI='skills@1.10.1'
@@ -57,13 +58,50 @@ wait_for() { echo "ЖДЁТ: $1 ($2)"; WAITS=$((WAITS+1)); }
 # ---------- проверки состояния ----------
 has_skill() { [ -f "$HOME/.claude/skills/$1/SKILL.md" ] || compgen -G "$HOME/.claude/skills/synced/*/$1/SKILL.md" >/dev/null; }
 
+# Команда с ограничением по времени и без ввода с клавиатуры (stdin из /dev/null). На Mac нет timeout: берём gtimeout или perl.
+run_to() {  # run_to <секунд> <команда...>
+  local secs="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then timeout -k 3 "$secs" "$@" </dev/null
+  elif command -v gtimeout >/dev/null 2>&1; then gtimeout -k 3 "$secs" "$@" </dev/null
+  elif command -v perl >/dev/null 2>&1; then perl -e 'alarm shift; exec @ARGV or exit 127' "$secs" "$@" </dev/null
+  else "$@" </dev/null; fi
+}
+step() { echo "шаг: $*"; }
+
+# Кандидат должен быть консольной программой Claude Code. Десктопное приложение (…/MacOS/Claude) не запускаем никогда:
+# на Mac файловая система не различает регистр, поэтому «claude» и «Claude» там один и тот же файл.
+claude_candidate_ok() {
+  local c="$1" low real
+  case "$c" in (/*) ;; (*) return 1 ;; esac            # только абсолютный путь (пустой элемент PATH или «.» не годятся)
+  case "$c" in (*/../*|*/..) return 1 ;; esac
+  [ -f "$c" ] && [ -x "$c" ] || return 1
+  real="$(perl -MCwd=abs_path -e 'print abs_path(shift)' "$c" 2>/dev/null)"; [ -n "$real" ] || real="$c"
+  for low in "$c" "$real"; do                              # проверяем и сам путь, и то, куда он ведёт (симлинк на десктопное приложение)
+    low="$(printf '%s' "$low" | tr '[:upper:]' '[:lower:]')"
+    case "$low" in
+      (/applications/claude.app/*) return 1 ;;
+      (*/contents/macos/claude) case "$low" in (*/claude-code/*) ;; (*) return 1 ;; esac ;;
+    esac
+  done
+  run_to 10 "$c" --version 2>/dev/null | grep -q "Claude Code"
+}
+
 find_claude() {
-  if command -v claude >/dev/null 2>&1; then command -v claude; return 0; fi
-  local c
-  for c in "${CLAUDE_CODE_EXECPATH:-}" "$HOME/.local/bin/claude" \
-           "/Applications/Claude.app/Contents/MacOS/claude" \
-           "$HOME"/Library/Application\ Support/Claude/claude-code/*/claude; do
-    [ -n "$c" ] && [ -x "$c" ] && { echo "$c"; return 0; }
+  local cache="$WORK/claude-path" c base f v
+  if [ -s "$cache" ]; then cat "$cache"; return 0; fi
+  local -a list=()
+  command -v claude >/dev/null 2>&1 && list+=("$(command -v claude)")
+  list+=("${CLAUDE_CODE_EXECPATH:-}" "$HOME/.local/bin/claude" "/opt/homebrew/bin/claude" "/usr/local/bin/claude")
+  # Mac, Claude Desktop: claude-code/<версия>/<хеш>/claude.app/Contents/MacOS/claude (новые версии первыми)
+  base="$HOME/Library/Application Support/Claude/claude-code"
+  while IFS= read -r c; do [ -n "$c" ] && list+=("$c"); done < <(
+    for f in "$base"/*/*/claude.app/Contents/MacOS/claude "$base"/*/claude; do
+      [ -e "$f" ] || continue
+      v="${f#"$base"/}"; v="${v%%/*}"
+      printf '%s %s\n' "$(printf '%s' "$v" | awk -F. '{printf "%06d%06d%06d", $1, $2, $3}')" "$f"
+    done | sort -r | sed 's/^[0-9]* //')
+  for c in "${list[@]}"; do
+    if claude_candidate_ok "$c"; then printf '%s\n' "$c" > "$cache"; cat "$cache"; return 0; fi
   done
   return 1
 }
@@ -83,7 +121,7 @@ has_mcp() { mcp_names | grep -qx "$1"; }
 
 has_plugin() {  # has_plugin <имя> [маркетплейс]
   local cl; cl="$(find_claude)" || return 1
-  "$cl" plugin list --json 2>/dev/null | grep -q "\"id\": \"$1@${2:-}"
+  run_to 20 "$cl" plugin list --json 2>/dev/null | grep -q "\"id\": \"$1@${2:-}"
 }
 
 # Защита: установщики не должны менять settings.json ученика (разрешения, режим, хуки)
@@ -219,7 +257,7 @@ install_playwright() {
   npm install --prefix "$MCP_DIR" --registry https://registry.npmjs.org/ --userconfig /dev/null \
     --ignore-scripts --no-audit --no-fund "$PLAYWRIGHT_PKG" >/dev/null 2>&1
   if [ -x "$MCP_DIR/node_modules/.bin/playwright-mcp" ]; then
-    "$cl" mcp add --scope user playwright -- "$MCP_DIR/node_modules/.bin/playwright-mcp" --isolated >/dev/null 2>&1
+    run_to 60 "$cl" mcp add --scope user playwright -- "$MCP_DIR/node_modules/.bin/playwright-mcp" --isolated >/dev/null 2>&1
   fi
   if playwright_ready; then done_ playwright; else fail playwright "npm install $PLAYWRIGHT_PKG или claude mcp add"; fi
 }
@@ -227,15 +265,15 @@ install_playwright() {
 install_context7() {
   if context7_ready; then ok context7; return 0; fi
   local cl; cl="$(find_claude)" || { fail context7 "команда claude не найдена"; return 0; }
-  "$cl" mcp add --scope user --transport http context7 "$CONTEXT7_URL" >/dev/null 2>&1
+  run_to 60 "$cl" mcp add --scope user --transport http context7 "$CONTEXT7_URL" >/dev/null 2>&1
   if context7_ready; then done_ context7; else fail context7 "claude mcp add --transport http context7"; fi
 }
 
 install_superpowers() {
   if superpowers_ready; then ok superpowers; return 0; fi
   local cl; cl="$(find_claude)" || { fail superpowers "команда claude не найдена"; return 0; }
-  "$cl" plugin marketplace add anthropics/claude-plugins-official >/dev/null 2>&1
-  "$cl" plugin install superpowers@claude-plugins-official >/dev/null 2>&1
+  run_to 180 "$cl" plugin marketplace add anthropics/claude-plugins-official >/dev/null 2>&1
+  run_to 300 "$cl" plugin install superpowers@claude-plugins-official >/dev/null 2>&1
   if superpowers_ready; then done_ superpowers; else fail superpowers "claude plugin install superpowers@claude-plugins-official"; fi
 }
 
@@ -260,7 +298,7 @@ install_refero() {
   local cl; cl="$(find_claude)" || { fail refero "команда claude не найдена"; return 0; }
   skill_pinned "$REFERO_REPO" "$REFERO_SHA" refero-design refero-навык
   if ! refero_mcp_ready; then
-    "$cl" mcp add --scope user --transport http refero "$REFERO_MCP_URL" >/dev/null 2>&1
+    run_to 60 "$cl" mcp add --scope user --transport http refero "$REFERO_MCP_URL" >/dev/null 2>&1
   fi
   if refero_ready; then done_ "refero (вход в аккаунт Refero и платный тариф ученик оформляет сам)"; else fail refero "claude mcp add --transport http refero"; fi
 }
@@ -288,15 +326,16 @@ install_design() {
 plugin_version() {  # plugin_version <имя> <маркетплейс>: версия из claude plugin list или пусто
   local cl; cl="$(find_claude)" || return 0
   command -v node >/dev/null 2>&1 || return 0
-  "$cl" plugin list --json 2>/dev/null | node -e '
+  run_to 20 "$cl" plugin list --json 2>/dev/null | node -e '
     let t = ""; process.stdin.on("data", (c) => { t += c; }).on("end", () => {
       try { const d = JSON.parse(t); const l = Array.isArray(d) ? d : (d.installed || []);
         const p = l.find((x) => x.id === process.argv[1] + "@" + process.argv[2]); if (p) console.log(p.version || ""); } catch (e) {}
     });' "$1" "$2" 2>/dev/null
 }
 # Готово только если стоит именно закреплённая версия (тег изменяем, версию сверяем после установки)
-claudemem_ready() { [ "$(plugin_version claude-mem "$CLAUDEMEM_MARKET")" = "$CLAUDEMEM_VER" ]; }
-ecc_ready()       { [ "$(plugin_version ecc "$ECC_MARKET")" = "$ECC_VER" ]; }
+market_at() { [ "$(git -C "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/$1" rev-parse HEAD 2>/dev/null)" = "$2" ]; }
+claudemem_ready() { [ "$(plugin_version claude-mem "$CLAUDEMEM_MARKET")" = "$CLAUDEMEM_VER" ] && market_at "$CLAUDEMEM_MARKET" "$CLAUDEMEM_SHA"; }
+ecc_ready()       { [ "$(plugin_version ecc "$ECC_MARKET")" = "$ECC_VER" ] && market_at "$ECC_MARKET" "$ECC_SHA"; }
 motion_ready()    { [ -f "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../motion-design-reel/SKILL.md" ]; }
 
 do_l6_check() {
@@ -312,16 +351,36 @@ need_bun() {
   return 1
 }
 
-# Маркетплейс на закреплённом теге. После добавления проверяем: коммит совпал, рабочая копия не изменена, источник тот же,
-# плагин внутри маркетплейса берётся из его же папки (./...), а не с чужого адреса. Не прошло: убираем только то, что добавили сами.
+# Маркетплейс на закреплённом теге. Стоит с другой версии (например с main) и это тот же репозиторий: убираем и добавляем заново.
+# После добавления проверяем: коммит совпал, рабочая копия не изменена, источник тот же,
+# плагин внутри маркетплейса берётся из его же папки (./...), а не с чужого адреса.
+# Не прошло: убираем только то, что добавили сами. Причина неудачи остаётся в MARKET_WHY.
+market_origin_ok() {  # market_origin_ok <папка> <владелец/репозиторий>
+  git -C "$1" remote get-url origin 2>/dev/null | grep -qiE "^(https://|ssh://git@|git@)github\.com[:/]$2(\.git)?/?$"
+}
+MARKET_WHY=''
 market_pinned() {  # market_pinned <spec> <имя маркетплейса> <sha> <имя плагина>
+  MARKET_WHY=''
   local cl; cl="$(find_claude)" || return 1
-  local dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/$2" repo="${1%%#*}" existed=0
-  "$cl" plugin marketplace list 2>/dev/null | grep -qE "❯ $2\$" && existed=1
-  "$cl" plugin marketplace add "$1" >/dev/null 2>&1
+  local dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/$2" repo="${1%%#*}" existed=0 removed=0 added=0 listing
+  if ! listing="$(run_to 20 "$cl" plugin marketplace list 2>/dev/null)"; then
+    MARKET_WHY="не смог прочитать список каталогов Claude, ничего не менял; повтори позже"; return 1
+  fi
+  printf '%s\n' "$listing" | grep -qE "❯ $2\$" && existed=1
+  if [ "$existed" -eq 1 ] && [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$3" ]; then
+    market_origin_ok "$dir" "$repo" || { MARKET_WHY="каталог $2 уже добавлен из другого источника, не трогаю; скажи Рамису"; return 1; }
+    step "каталог $2 стоит не на закреплённой версии, заменяю (плагин переустановится; папку ~/.claude-mem не трогаю)"
+    run_to 60 "$cl" plugin marketplace remove "$2" >/dev/null 2>&1
+    removed=1; existed=0
+  fi
+  if [ "$existed" -eq 0 ]; then
+    step "добавляю каталог $1 (до 3 минут)"
+    run_to 180 "$cl" plugin marketplace add "$1" >/dev/null 2>&1
+    added=1
+  fi
   if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" = "$3" ] \
      && [ -z "$(git -C "$dir" status --porcelain 2>/dev/null)" ] \
-     && git -C "$dir" remote get-url origin 2>/dev/null | grep -q "github.com[:/]$repo" \
+     && market_origin_ok "$dir" "$repo" \
      && node -e '
        const fs = require("fs");
        const j = JSON.parse(fs.readFileSync(process.argv[1] + "/.claude-plugin/marketplace.json", "utf8"));
@@ -330,7 +389,12 @@ market_pinned() {  # market_pinned <spec> <имя маркетплейса> <sha
      ' "$dir" "$4" 2>/dev/null; then
     return 0
   fi
-  [ "$existed" -eq 0 ] && "$cl" plugin marketplace remove "$2" >/dev/null 2>&1
+  [ "$added" -eq 1 ] && run_to 60 "$cl" plugin marketplace remove "$2" >/dev/null 2>&1
+  if [ "$removed" -eq 1 ]; then
+    MARKET_WHY="старый каталог $2 убран, а новый не встал: проверь интернет и повтори «поставь набор урока 6»"
+  else
+    MARKET_WHY="не скачался закреплённый тег или коммит не совпал"
+  fi
   return 1
 }
 
@@ -358,9 +422,11 @@ install_claudemem() {
   command -v git >/dev/null 2>&1 || { wait_for git "нужен Git, см. навык kompyuter"; return 0; }
   command -v node >/dev/null 2>&1 || { wait_for "Node.js" "нужен для памяти, см. навык kompyuter"; return 0; }
   need_bun || return 0
+  step "настраиваю память (автообновление и телеметрия выключены)"
   claudemem_config || { fail claude-mem "не удалось записать ~/.claude-mem/settings.json (файл повреждён?)"; return 0; }
-  market_pinned "$CLAUDEMEM_SPEC" "$CLAUDEMEM_MARKET" "$CLAUDEMEM_SHA" claude-mem || { fail claude-mem "не скачался закреплённый тег v17.3.2 или коммит или источник не совпал (если маркетплейс thedotmack уже был добавлен другим способом, скажи Рамису)"; return 0; }
-  "$cl" plugin install "claude-mem@$CLAUDEMEM_MARKET" >/dev/null 2>&1
+  market_pinned "$CLAUDEMEM_SPEC" "$CLAUDEMEM_MARKET" "$CLAUDEMEM_SHA" claude-mem || { fail claude-mem "$MARKET_WHY"; return 0; }
+  step "ставлю claude-mem $CLAUDEMEM_VER (до 5 минут)"
+  run_to 300 "$cl" plugin install "claude-mem@$CLAUDEMEM_MARKET" >/dev/null 2>&1
   if claudemem_ready; then done_ "claude-mem (при первом запуске сессии докачает около 600 МБ, это один раз; телеметрия и автообновление выключены)"; else fail claude-mem "claude plugin install claude-mem@$CLAUDEMEM_MARKET"; fi
 }
 
@@ -369,12 +435,15 @@ install_ecc() {
   local cl; cl="$(find_claude)" || { fail ecc "команда claude не найдена"; return 0; }
   command -v git >/dev/null 2>&1 || { wait_for git "нужен Git, см. навык kompyuter"; return 0; }
   command -v node >/dev/null 2>&1 || { wait_for "Node.js" "хуки ECC работают на Node.js, см. навык kompyuter"; return 0; }
-  market_pinned "$ECC_SPEC" "$ECC_MARKET" "$ECC_SHA" ecc || { fail ecc "не скачался закреплённый тег v2.2.3 или коммит не совпал"; return 0; }
-  "$cl" plugin install "ecc@$ECC_MARKET" --config hook_profile=minimal >/dev/null 2>&1
+  market_pinned "$ECC_SPEC" "$ECC_MARKET" "$ECC_SHA" ecc || { fail ecc "$MARKET_WHY"; return 0; }
+  step "ставлю ECC $ECC_VER (до 5 минут)"
+  run_to 300 "$cl" plugin install "ecc@$ECC_MARKET" --config hook_profile=minimal >/dev/null 2>&1
   if ecc_ready; then done_ "ecc (хуки в самом лёгком режиме minimal)"; else fail ecc "claude plugin install ecc@$ECC_MARKET --config hook_profile=minimal"; fi
 }
 
 install_l6() {
+  local cl; cl="$(find_claude)" || { fail "Claude Code" "не нашёл программу claude (не десктопное приложение); открой вкладку Code и повтори"; return 0; }
+  step "нашёл Claude Code: $(printf '%s' "$cl" | tr -d '[:cntrl:]')"
   case "${1:-all}" in
     claude-mem) install_claudemem ;;
     ecc) install_ecc ;;

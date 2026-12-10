@@ -108,5 +108,17 @@ check(!/npx(\.cmd)?\s+--yes/.test(motionText), 'в motion-design-reel нет npx
 check(!/curl[^\n|]*\|\s*(ba)?sh|iwr[^\n|]*\|\s*iex|irm[^\n|]*\|\s*iex/.test(motionText + naborSh), 'нет установки через curl | sh');
 check(/--only-binary=:all:/.test(motionText), 'Python-пакеты монтажа ставятся только готовыми сборками');
 
+
+// 1.3.1 (10.12.2026): поиск CLI на Mac, таймауты, замена маркетплейса на закреплённый.
+check(/claude_candidate_ok\(\)[\s\S]*?\(\/applications\/claude\.app\/\*\)\s*return 1/.test(naborSh), 'find_claude отбрасывает десктопное приложение Claude.app');
+check(/Application Support\/Claude\/claude-code/.test(naborSh) && /\"\$base\"\/\*\/\*\/claude\.app/.test(naborSh) && /claude\.app\/Contents\/MacOS\/claude/.test(naborSh) && /--version[\s\S]{0,80}Claude Code/.test(naborSh), 'find_claude ищет CLI в раскладке claude-code/<версия>/<хеш>/claude.app и проверяет --version');
+check(/run_to\(\)/.test(naborSh) && /\$cl" plugin install/.test(naborSh) && !/^[^#\n]*"\$cl" (plugin|mcp)/m.test(naborSh.replace(/run_to \d+ "\$cl"/g, 'X')), 'все вызовы claude идут через run_to с таймаутом');
+check(/GIT_TERMINAL_PROMPT=0/.test(naborSh) && /<\/dev\/null/.test(naborSh), 'git не просит логин, stdin из /dev/null');
+check(/step "ставлю claude-mem/.test(naborSh) && /step "добавляю каталог/.test(naborSh), 'перед этапами установки печатаются строки «шаг: …»');
+check(/market_at\(\)/.test(naborSh) && /claudemem_ready\(\)[^\n]*market_at/.test(naborSh), 'готовность claude-mem требует закреплённый коммит каталога');
+check(/market_origin_ok\(\)/.test(naborSh) && /market_origin_ok "\$dir" "\$repo" \|\| \{ MARKET_WHY=/.test(naborSh) && /\^\(https:\/\/\|ssh:\/\/git@\|git@\)github/.test(naborSh), 'каталог с другой версии заменяется только если тот же репозиторий (origin сверяется строго)');
+check(/marketplace list[\s\S]{0,120}не смог прочитать список/.test(naborSh) && /added=1/.test(naborSh) && /\[ "\$added" -eq 1 \] && run_to/.test(naborSh), 'зависший list не ведёт к удалению каталога; убирается только добавленное нами');
+check(/case "\$c" in \(\/\*\)/.test(naborSh) && /abs_path/.test(naborSh), 'путь к claude только абсолютный и проверяется после раскрытия симлинков');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
