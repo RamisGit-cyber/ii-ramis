@@ -73,7 +73,8 @@ case "${1:-}" in
     [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || die "это не похоже на IP: $ip"
     for octet in "${BASH_REMATCH[@]:1}"; do [ "$octet" -le 255 ] || die "это не похоже на IP: $ip"; done
     echo "$ip" > "$STATE/ip"
-    ssh-keygen -R "$ip" -f "$STATE/known_hosts" >/dev/null 2>&1 || true   # сервер переустановлен на том же IP — старый отпечаток мешает
+    # Старый отпечаток сервера стирается ТОЛЬКО по явному флагу: init <IP> --reinstalled (ученик подтвердил, что переустанавливал сервер).
+    if [ "${3:-}" = "--reinstalled" ]; then ssh-keygen -R "$ip" -f "$STATE/known_hosts" >/dev/null 2>&1 || true; fi
     [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C "ii-ramis-server" -f "$KEY"
     if as_root true 2>/dev/null; then echo "Ключ уже работает"; exit 0; fi
     [ -s "$PASSFILE" ] || die "нет пароля root. Пароль пришёл письмом — передай его в savepass через stdin"
@@ -85,7 +86,9 @@ case "${1:-}" in
       "root@$ip" "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" < "$KEY.pub" || true
     rm -f "$askpass"
     as_root true || die "не получилось войти: проверь IP и пароль; если сервер только что создан — подожди 5 минут и повтори"
-    echo "Ключ доступа установлен, дальше вход только по ключу" ;;
+    echo "Ключ доступа установлен, дальше вход только по ключу"
+    echo "Отпечаток ключа сервера (запомнен при первом подключении; сверь с консолью провайдера, если сомневаешься):"
+    ssh-keygen -lF "$ip" -f "$STATE/known_hosts" 2>/dev/null | grep -v '^#' | head -3 || true ;;
   setup)
     trap 'rm -f "$PASSFILE"' EXIT
     as_root 'bash -s' < "$HERE/remote-root.sh"
