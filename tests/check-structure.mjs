@@ -120,5 +120,21 @@ check(/market_origin_ok\(\)/.test(naborSh) && /market_origin_ok "\$dir" "\$repo"
 check(/marketplace list[\s\S]{0,120}не смог прочитать список/.test(naborSh) && /added=1/.test(naborSh) && /\[ "\$added" -eq 1 \] && run_to/.test(naborSh), 'зависший list не ведёт к удалению каталога; убирается только добавленное нами');
 check(/case "\$c" in \(\/\*\)/.test(naborSh) && /abs_path/.test(naborSh), 'путь к claude только абсолютный и проверяется после раскрытия симлинков');
 
+// 1.4.0 (14.12.2026): набор урока 7 «Своя Пятница на сервере» (навык server).
+const serverDir = join(skillsDir, 'server', 'scripts');
+const serverFiles = readdirSync(serverDir).filter((f) => /\.(sh|py)$/.test(f));
+const serverText = serverFiles.map((f) => readFileSync(join(serverDir, f), 'utf8')).join('\n');
+const srv = readFileSync(join(serverDir, 'srv.sh'), 'utf8');
+check(serverFiles.every((f) => !readFileSync(join(serverDir, f), 'utf8').includes('\r')), 'скрипты server без CRLF');
+check(!/NOPASSWD|sudoers\.d\/90-ai\s*&&/.test(serverText.replace(/rm -f \/etc\/sudoers\.d\/90-ai/g, '')), 'у пользователя ai нет sudo');
+check(/rm -f \/etc\/sudoers\.d\/90-ai/.test(serverText), 'старое правило sudo для ai удаляется');
+check(/ask_secret\(\)/.test(srv) && /with hidden answer/.test(srv) && /Get-Credential/.test(srv), 'токен бота вводится в скрытом окне (Mac, Windows)');
+check(!/tg-token\)[\s\S]{0,300}read_secret/.test(srv), 'токен бота не читается из чата (stdin)');
+check(/dmPolicy"\] = "allowlist"/.test(serverText), 'после привязки бот в режиме allowlist');
+check(/ii-ramis-p7@ii-ramis-p7/.test(serverText) && /#potok7/.test(serverText) && !/ii-ramis@ii-ramis(?!-p7)/.test(serverText), 'на сервер ставится плагин 7 потока');
+check(/--cdp-endpoint http:\/\/127\.0\.0\.1:9222/.test(serverText) && /:6080 127\.0\.0\.1:5900/.test(serverText) && /-localhost/.test(serverText), 'браузер: управление и VNC только на localhost, окно только по адресу Tailscale');
+check(!/\$\{[A-Za-z_]+(,,|\^\^)\}|mapfile|readarray|declare -A|\|&/.test(serverText), 'server: нет конструкций bash 4+ (на Mac bash 3.2)');
+check(!/curl[^\n|]*\|\s*(ba)?sh/.test(serverText), 'server: нет curl | sh');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
