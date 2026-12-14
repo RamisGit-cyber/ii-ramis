@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 import webbrowser
-from urllib.parse import unquote_plus
+from urllib.parse import parse_qs
 
 TIMEOUT_SECONDS = 540
 MAX_BYTES = 4096
@@ -24,7 +24,7 @@ RULES = {
 }
 
 
-def page(title, hint, action, error=""):
+def page(title, hint, action, csrf, error=""):
     err = f'<p class="err">{html.escape(error)}</p>' if error else ""
     return f"""<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ИИ Рамис</title>
@@ -33,6 +33,7 @@ input{{width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin:12px 
 button{{font-size:18px;padding:12px 24px;cursor:pointer}}.err{{color:#b00020}}small{{color:#555}}</style>
 <h2>{html.escape(title)}</h2><p>{html.escape(hint)}</p>{err}
 <form method="post" action="{action}" autocomplete="off">
+<input type="hidden" name="c" value="{csrf}">
 <input type="text" name="v" autofocus required autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true">
 <button type="submit">Отправить</button></form>
 <p><small>Эта страница открыта только на твоём компьютере. Значение попадёт сразу в защищённый файл и не уйдёт в чат.</small></p></html>"""
@@ -44,6 +45,8 @@ WRITE_LOCK = threading.Lock()
 def make_handler(path, rule, label, key, done):
     pattern, rule_hint = RULES[rule]
     base = "/" + key
+    csrf = secrets.token_urlsafe(24)   # лежит только в теле страницы, проверяется на отправке
+    served = threading.Event()         # адрес с ключом отдаёт страницу один раз
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "form"
@@ -69,7 +72,11 @@ def make_handler(path, rule, label, key, done):
 
         def do_GET(self):
             if self.host_ok() and self.path == base:
-                self.send_page(200, page(label, rule_hint, base + "/send"))
+                if served.is_set():
+                    self.send_page(410, "<!doctype html><meta charset='utf-8'><body style='font:20px system-ui;margin:20vh auto;max-width:420px'><h2>Ссылка уже использована</h2><p>Вернись в Claude и запусти ввод заново.</p>")
+                    return
+                served.set()
+                self.send_page(200, page(label, rule_hint, base + "/send", csrf))
             else:
                 self.send_page(404, "<p>Не найдено</p>")
 
@@ -78,7 +85,7 @@ def make_handler(path, rule, label, key, done):
                 self.send_page(404, "<p>Не найдено</p>")
                 return
             origin = self.headers.get("Origin")
-            if origin is not None and origin != f"http://127.0.0.1:{self.server.server_address[1]}":
+            if origin != f"http://127.0.0.1:{self.server.server_address[1]}":
                 self.send_page(403, "<p>Нельзя</p>")
                 return
             try:
@@ -86,13 +93,16 @@ def make_handler(path, rule, label, key, done):
             except ValueError:
                 length = 0
             if length <= 0 or length > MAX_BYTES:
-                self.send_page(400, page(label, rule_hint, base + "/send", "Пустое или слишком длинное значение."))
+                self.send_page(400, page(label, rule_hint, base + "/send", csrf, "Пустое или слишком длинное значение."))
                 return
             body = self.rfile.read(length).decode("utf-8", "replace")
-            match = re.match(r"^v=([^&]*)$", body)
-            value = unquote_plus(match.group(1)).strip() if match else ""
+            fields = parse_qs(body, keep_blank_values=True)
+            if not secrets.compare_digest(fields.get("c", [""])[0], csrf):
+                self.send_page(403, "<p>Нельзя</p>")
+                return
+            value = fields.get("v", [""])[0].strip()
             if not pattern.fullmatch(value):
-                self.send_page(400, page(label, rule_hint, base + "/send", "Не подходит. " + rule_hint))
+                self.send_page(400, page(label, rule_hint, base + "/send", csrf, "Не подходит. " + rule_hint))
                 return
             with WRITE_LOCK:
                 if done.is_set():

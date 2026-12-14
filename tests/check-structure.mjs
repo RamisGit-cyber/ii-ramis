@@ -144,6 +144,8 @@ check(/0o600/.test(form) && /text-security:disc/.test(form) && /TIMEOUT_SECONDS 
 check(/def log_message\(self, \*args\):[^\n]*\n\s+return/.test(form) && !/print\([^)]*value/.test(form), 'форма не логирует и не печатает значение');
 check(/form_to_file "\$tokfile" token/.test(srv) && /form_to_file "\$PASSFILE" password/.test(srv) && /form_to_file "\$vncfile" vnc/.test(srv), 'srv.sh: токен, пароль root и пароль окна браузера вводятся через форму');
 check(/reinstalled/.test(srv), 'отпечаток сервера стирается только с --reinstalled');
+check(/if origin != f"http:\/\/127\.0\.0\.1:/.test(form) && !/origin is not None/.test(form), 'форма: POST без Origin отклоняется');
+check(/compare_digest\(fields\.get\("c"/.test(form) && /served\.is_set\(\)/.test(form) && /410/.test(form), 'форма: CSRF-токен в теле страницы, адрес отдаёт страницу один раз');
 
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
