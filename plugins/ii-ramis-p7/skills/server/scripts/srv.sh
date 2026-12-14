@@ -37,7 +37,24 @@ tmp = path.with_suffix(\".md.tmp\")
 tmp.write_text(text, encoding=\"utf-8\")
 tmp.replace(path)
 "' < "$HERE/server-rules.md"; }
-# Скрытое окно ввода токена: Mac (osascript), Windows (окно пароля PowerShell). Нет окна: возвращает 1.
+# Форма на 127.0.0.1 (scripts/local-form.py): браузер открывается сам, значение пишется прямо в файл с правами 600, в чат не попадает.
+find_python() {
+  local c
+  for c in python3 python; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then echo "$c"; return 0; fi
+  done
+  return 1
+}
+native_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+form_to_file() {  # form_to_file <файл> <token|password|vnc> <подпись>: 0 если ввели и сохранили
+  local py; py="$(find_python)" || return 1
+  rm -f "$1"
+  FORM_RC=0
+  "$py" -I "$HERE/local-form.py" "$(native_path "$1")" "$2" "$3" || FORM_RC=$?
+  [ "$FORM_RC" = 0 ] && [ -s "$1" ]
+}
+FORM_RC=0
+# Запасной путь: скрытое окно ввода токена: Mac (osascript), Windows (окно пароля PowerShell). Нет окна: возвращает 1.
 ask_secret() {
   local os; os="$(uname -s)"
   case "$os" in
@@ -66,7 +83,12 @@ case "${1:-}" in
     printf '%s' "$pw" > "$PASSFILE"; chmod 600 "$PASSFILE"
     echo "$pw" ;;
   savepass)
-    pw="$(read_secret)"; [ -n "$pw" ] || die "пароль пустой"
+    pw=""; if [ ! -t 0 ]; then pw="$(read_secret)"; fi
+    if [ -z "$pw" ]; then
+      trap 'rm -f "$PASSFILE"' EXIT
+      if form_to_file "$PASSFILE" password "Пароль root из письма Contabo"; then trap - EXIT; echo "пароль сохранён"; exit 0; fi
+      die "не получилось открыть форму. Передай пароль через stdin: printf '%s' '<пароль>' | srv.sh savepass"
+    fi
     printf '%s' "$pw" > "$PASSFILE"; chmod 600 "$PASSFILE"; echo "пароль сохранён" ;;
   init)
     ip="${2:?Укажи IP сервера}"
@@ -132,6 +154,10 @@ if timeout 90 claude -p "ответь одним словом: ок" 2>/dev/null
     tokfile="$STATE/bot-token.txt"; token=""
     trap 'rm -f "$tokfile"' EXIT
     if [ -s "$tokfile" ]; then token="$(tr -d '[:space:]' < "$tokfile")"
+    elif form_to_file "$tokfile" token "Токен бота из BotFather"; then
+      token="$(tr -d '[:space:]' < "$tokfile")"
+    elif [ "$FORM_RC" = 4 ]; then
+      die "время на ввод вышло (9 минут). Запусти tg-token ещё раз"
     else
       token="$(ask_secret || true)"; token="$(printf '%s' "$token" | tr -d '[:space:]')"
       if [ -z "$token" ]; then
@@ -157,6 +183,13 @@ if timeout 90 claude -p "ответь одним словом: ок" 2>/dev/null
     as_root 'tailscale status 2>&1 | head -8; echo "адрес сервера в сети: $(tailscale ip -4 2>/dev/null | head -1)"' ;;
   browser)
     as_root 'bash -s' < "$HERE/browser-root.sh"
+    if ! as_ai 'test -s ~/.vnc/passwd' 2>/dev/null; then
+      vncfile="$STATE/vnc-pass.txt"; trap 'rm -f "$vncfile"' EXIT
+      if form_to_file "$vncfile" vnc "Придумай пароль для окна браузера (6–8 букв и цифр)"; then
+        as_ai 'mkdir -p ~/.vnc; IFS= read -r p || true; [ -n "$p" ] && x11vnc -storepasswd "$p" ~/.vnc/passwd >/dev/null 2>&1 && chmod 600 ~/.vnc/passwd' < "$vncfile" || true
+        if as_ai 'test -s ~/.vnc/passwd' 2>/dev/null; then echo "Пароль окна браузера задан тобой в форме"; else echo "Не удалось сохранить пароль окна: скрипт создаст его сам"; fi
+      fi
+    fi
     as_ai 'bash -s' < "$HERE/browser-ai.sh" ;;
   check)
     [ -s "$STATE/ip" ] || { echo "нет|сервер (адрес не задан: сервер ещё не подключён)"; exit 0; }

@@ -136,5 +136,14 @@ check(/--cdp-endpoint http:\/\/127\.0\.0\.1:9222/.test(serverText) && /:6080 127
 check(!/\$\{[A-Za-z_]+(,,|\^\^)\}|mapfile|readarray|declare -A|\|&/.test(serverText), 'server: нет конструкций bash 4+ (на Mac bash 3.2)');
 check(!/curl[^\n|]*\|\s*(ba)?sh/.test(serverText), 'server: нет curl | sh');
 
+// Форма ввода секретов (14.12.2026): только localhost, одноразовый ключ, файл 600, без логов.
+const form = readFileSync(join(serverDir, 'local-form.py'), 'utf8');
+check(/\("127\.0\.0\.1", 0\)/.test(form) && !/0\.0\.0\.0/.test(form), 'форма слушает только 127.0.0.1, порт случайный');
+check(/secrets\.token_urlsafe/.test(form) && /host_ok\(\)/.test(form) && /Origin/.test(form), 'форма: одноразовый ключ в адресе, проверка Host и Origin');
+check(/0o600/.test(form) && /text-security:disc/.test(form) && /TIMEOUT_SECONDS = 540/.test(form), 'форма: поле скрыто точками (не просит менеджер паролей), файл 600, гаснет через 9 минут');
+check(/def log_message\(self, \*args\):[^\n]*\n\s+return/.test(form) && !/print\([^)]*value/.test(form), 'форма не логирует и не печатает значение');
+check(/form_to_file "\$tokfile" token/.test(srv) && /form_to_file "\$PASSFILE" password/.test(srv) && /form_to_file "\$vncfile" vnc/.test(srv), 'srv.sh: токен, пароль root и пароль окна браузера вводятся через форму');
+check(/reinstalled/.test(srv), 'отпечаток сервера стирается только с --reinstalled');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
