@@ -1,6 +1,6 @@
 ---
 name: nabor
-description: Базовый набор урока 4 (7 поток): graphify, Playwright, find-skills, Agent Reach, humanizer, Context7, Superpowers. Проверяет каждый инструмент, недостающее ставит сам и показывает итог ✅/❌. Используй на «проверь базовый набор», «поставь базовый набор», «проверь, что стоит Playwright / graphify / Context7 / humanizer / find-skills / Agent Reach / Superpowers», «после урока 4». Набор урока 6 (харнесс: память claude-mem, ECC, монтаж motion-design-reel): «проверь набор урока 6», «поставь память», «поставь ECC». Бонус (Teardown, Anatomy, игровые навыки) — только на «поставь бонус Teardown», «поставь бонус Anatomy», «поставь игровые навыки».
+description: Базовый набор урока 4 (7 поток): graphify, Playwright, find-skills, Agent Reach, humanizer, Context7, Superpowers. Проверяет каждый инструмент, недостающее ставит сам и показывает итог ✅/❌. Используй на «проверь базовый набор», «поставь базовый набор», «проверь, что стоит Playwright / graphify / Context7 / humanizer / find-skills / Agent Reach / Superpowers», «после урока 4». Набор урока 6 (харнесс: память claude-mem, ECC, монтаж motion-design-reel): «проверь набор урока 6», «поставь память», «поставь ECC». Набор урока 7 (свой сервер, бот, Remote Control, Tailscale, браузер) ведёт навык `server`: «проверь набор урока 7». Бонус (Teardown, Anatomy, игровые навыки) — только на «поставь бонус Teardown», «поставь бонус Anatomy», «поставь игровые навыки».
 ---
 
 # Базовый набор урока 4
