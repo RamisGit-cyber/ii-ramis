@@ -142,8 +142,9 @@ case "${1:-}" in
   login-start)
     as_ai 'bash -s' < "$HERE/login-start.sh" ;;
   login-code)
-    code="$(read_secret)"
-    [[ "$code" =~ ^[A-Za-z0-9_#-]{10,300}$ ]] || die "код выглядит неправильно — скопируй его целиком со страницы Claude"
+    # Код со страницы Claude бывает длинным и с точками, тильдами и т.п. Пробелы и переносы от копирования убираем.
+    code="$(read_secret | tr -d '[:space:]')"
+    [[ ${#code} -ge 10 && ${#code} -le 4000 && "$code" =~ ^[[:graph:]]+$ ]] || die "код пустой или слишком короткий — скопируй его целиком со страницы Claude"
     printf '%s\n' "$code" | as_ai 'IFS= read -r code
 tmux send-keys -t login -l -- "$code"; sleep 1; tmux send-keys -t login Enter; sleep 10
 tmux send-keys -t login Enter 2>/dev/null; sleep 2; tmux kill-session -t login 2>/dev/null || true
