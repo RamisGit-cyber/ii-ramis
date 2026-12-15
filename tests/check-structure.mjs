@@ -33,6 +33,7 @@ const marketplace = readJson(join(root, '.claude-plugin', 'marketplace.json'));
 check(marketplace.name === 'ii-ramis', 'marketplace.json: name должен быть ii-ramis');
 const pluginSource = marketplace.plugins?.[0]?.source;
 check(pluginSource?.source === 'git-subdir' && pluginSource?.path === 'plugins/ii-ramis', 'marketplace.json: source плагина должен быть git-subdir на plugins/ii-ramis');
+check(pluginSource?.url === 'https://github.com/RamisGit-cyber/ii-ramis.git', 'marketplace.json: url только полный https (сокращение owner/repo клонируется по SSH и ломается у учеников)');
 check(/^v\d+\.\d+\.\d+$/.test(pluginSource?.ref ?? '') && /^[0-9a-f]{40}$/.test(pluginSource?.sha ?? ''), 'marketplace.json: плагин должен быть закреплён на теге (ref) и полном sha');
 
 const hooks = readJson(join(plugin, 'hooks', 'hooks.json'));

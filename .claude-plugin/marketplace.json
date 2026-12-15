@@ -9,7 +9,7 @@
       "name": "ii-ramis",
       "source": {
         "source": "git-subdir",
-        "url": "RamisGit-cyber/ii-ramis",
+        "url": "https://github.com/RamisGit-cyber/ii-ramis.git",
         "path": "plugins/ii-ramis",
         "ref": "v2.10.3",
         "sha": "556a1bfbf5dcc48d8bfff0881e70470a71530401"
