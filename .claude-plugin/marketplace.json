@@ -7,7 +7,13 @@
   "plugins": [
     {
       "name": "ii-ramis",
-      "source": "./plugins/ii-ramis",
+      "source": {
+        "source": "git-subdir",
+        "url": "RamisGit-cyber/ii-ramis",
+        "path": "plugins/ii-ramis",
+        "ref": "v2.10.3",
+        "sha": "556a1bfbf5dcc48d8bfff0881e70470a71530401"
+      },
       "description": "Наставник ИИнутого: объясняет по-человечески и делает сам"
     }
   ]

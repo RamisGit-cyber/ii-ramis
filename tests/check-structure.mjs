@@ -31,7 +31,9 @@ check(!('hooks' in manifest), 'plugin.json: не должно быть поля 
 
 const marketplace = readJson(join(root, '.claude-plugin', 'marketplace.json'));
 check(marketplace.name === 'ii-ramis', 'marketplace.json: name должен быть ii-ramis');
-check(marketplace.plugins?.[0]?.source === './plugins/ii-ramis', 'marketplace.json: неверный source плагина');
+const pluginSource = marketplace.plugins?.[0]?.source;
+check(pluginSource?.source === 'git-subdir' && pluginSource?.path === 'plugins/ii-ramis', 'marketplace.json: source плагина должен быть git-subdir на plugins/ii-ramis');
+check(/^v\d+\.\d+\.\d+$/.test(pluginSource?.ref ?? '') && /^[0-9a-f]{40}$/.test(pluginSource?.sha ?? ''), 'marketplace.json: плагин должен быть закреплён на теге (ref) и полном sha');
 
 const hooks = readJson(join(plugin, 'hooks', 'hooks.json'));
 const events = Object.keys(hooks.hooks || {}).sort();
