@@ -51,9 +51,10 @@ claude plugin validate .
 
 ## Выпуск (только после ревью безопасности и отдельного «да» Рамиса)
 
-0. Ветку `potok7` никогда не вливать в `main` и `stable` и не открывать из неё PR: она удаляет плагин 6 потока из дерева. Пуш только `git push origin potok7`.
+0. Ветку `potok7` никогда не вливать в `main` и `stable` и не открывать из неё PR в них: она удаляет плагин 6 потока из дерева. Ветки `main` и `stable` не двигать: они принадлежат 6 потоку. С 15.12.2026 `potok7` защищена: менять только через Pull Request в `potok7` (одобрение не нужно), без force push.
 1. Ревью безопасности изменений (агент `security-reviewer`).
-2. `git push origin potok7` (маркетплейс следит за веткой `potok7`), проверить `git show origin/potok7:plugins/ii-ramis-p7/.claude-plugin/plugin.json`.
-3. Теги `p7-vX.Y.Z`. Ветки `main` и `stable` не двигать: они принадлежат 6 потоку.
+2. Работа в ветке от `potok7`, PR в `potok7`, слияние. После слияния проверить `git show origin/potok7:plugins/ii-ramis-p7/.claude-plugin/plugin.json`.
+3. Тег `p7-vX.Y.Z` на коммит слияния (`git tag p7-vX.Y.Z <sha> && git push origin p7-vX.Y.Z`).
+4. Плагин закреплён: ученики получают только то, на что указывают `ref` и `sha` в `.claude-plugin/marketplace.json`. Любая правка в `potok7` сама до учеников не доходит. Чтобы выпустить: отдельным PR в `potok7` поменять `ref` на `p7-vX.Y.Z` и `sha` на полный коммит этого тега (`node tests/check-structure.mjs` проверит формат), слить, проверить чистой установкой (`claude plugin marketplace add RamisGit-cyber/ii-ramis#potok7`, `claude plugin install ii-ramis-p7@ii-ramis-p7`). Адрес в `url` только полный `https://github.com/...git`: короткая форма `owner/repo` клонируется по SSH и у учеников падает.
 
 Идея и часть подхода: [vibe-coding-mentor](https://github.com/AzamatRaimbekov/vibe-coding-mentor) Азамата Раймбекова, лицензия MIT (`NOTICE.md`).
