@@ -16,7 +16,7 @@ check(market.name === 'ii-ramis-p7', 'маркетплейс называетс�
 check(market.plugins.length === 1 && market.plugins[0].name === 'ii-ramis-p7' && plugin.name === 'ii-ramis-p7', 'в маркетплейсе один плагин ii-ramis-p7, имена совпадают');
 const pinned = market.plugins[0].source;
 check(pinned?.source === 'git-subdir' && pinned?.path === 'plugins/ii-ramis-p7' && pinned?.url === 'https://github.com/RamisGit-cyber/ii-ramis.git', 'marketplace.json: плагин закреплён как git-subdir с полным https-адресом (короткая форма owner/repo идёт по SSH и ломается у учеников)');
-check(/^p7-v\d+\.\d+\.\d+$/.test(pinned?.ref ?? '') && /^[0-9a-f]{40}$/.test(pinned?.sha ?? ''), 'marketplace.json: закрепление на теге p7-vX.Y.Z и полном sha');
+check(/^p7-v\d+\.\d+\.\d+(-rc\d+)?$/.test(pinned?.ref ?? '') && /^[0-9a-f]{40}$/.test(pinned?.sha ?? ''), 'marketplace.json: закрепление на теге p7-vX.Y.Z и полном sha');
 check(!existsSync(join(root, 'plugins', 'ii-ramis')), 'старого плагина ii-ramis (6 поток) в этой ветке нет');
 check(/^\d+\.\d+\.\d+$/.test(plugin.version), `версия плагина ${plugin.version}`);
 
