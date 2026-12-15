@@ -4,6 +4,7 @@
 # Секреты (пароль, токен бота, код входа) передаются ТОЛЬКО через stdin, не аргументами, и не печатаются.
 # Команды: newpass | savepass < пароль | init <IP> | setup | push <папка> | login-start | login-code < код |
 #          tg-token | tg-start | tg-pair <код> | rc | tailscale | ts-status | browser | check | rules | status | ssh "<команда>" | root "<команда>"
+#          Пятница (урок 8): friday-check | fix-react | react-test | voice-key | voice-local | voice-status | build-deps | botapi-keys | botapi-build | botapi-status | botapi-on | botapi-off | skills-copy <имена>
 # Токен бота НЕ идёт через чат: tg-token открывает скрытое окно ввода (Mac, Windows) или пустой файл для вставки.
 set -euo pipefail
 
@@ -33,6 +34,10 @@ elif start not in text:
     text = text.rstrip() + \"\\n\\n\" + block + \"\\n\"
 else:
     sys.exit(\"метки правил в CLAUDE.md повреждены, правила не тронуты\")
+import datetime, shutil
+backup = str(path) + \".bak-\" + datetime.date.today().isoformat()
+if text != path.read_text(encoding=\"utf-8\") and not pathlib.Path(backup).exists():
+    shutil.copy2(path, backup)
 tmp = path.with_suffix(\".md.tmp\")
 tmp.write_text(text, encoding=\"utf-8\")
 tmp.replace(path)
@@ -72,6 +77,17 @@ open_file_for_user() {
   esac
 }
 read_secret() { IFS= read -r value || true; value="${value//$'\r'/}"; printf '%s' "$value"; }
+
+# Инструменты проверки и настройки «Пятницы» едут на сервер одним архивом в ~/.local/share/ii-ramis (только наши скрипты).
+TOOLS="friday_common.py friday-check.py friday-fix.py friday-net.py patch-telegram-plugin.py transcribe-voice.py botapi.sh whisper.sh"
+sync_tools() {
+  ( cd "$HERE" && COPYFILE_DISABLE=1 tar -cf - $TOOLS ) | as_ai 'install -d -m 700 ~/.local/share/ii-ramis && tar -xf - -C ~/.local/share/ii-ramis && chmod 700 ~/.local/share/ii-ramis/*'
+}
+RT='~/.local/share/ii-ramis'
+# Записать значение секрета из локального файла на сервер через friday-fix (копия .bak, права 600). Файл с секретом стирается.
+push_secret() {  # push_secret <файл> <путь на сервере от ~> <ИМЯ>
+  as_ai "python3 $RT/friday-fix.py set-env '$2' '$3'" < "$1"
+}
 
 case "${1:-}" in
   newpass)
@@ -134,7 +150,7 @@ case "${1:-}" in
     if [ ${#parts[@]} -gt 0 ]; then ( cd "$HOME/.claude" && COPYFILE_DISABLE=1 tar -czf "$tmp/claude.tgz" "${secrets[@]}" "${junk[@]}" "${parts[@]}" ); fi
     echo "Отправляю второй мозг: $(du -h "$tmp/brain.tgz" | cut -f1)…"
     as_ai 'mkdir -p ~/Мозг && tar -xzf - -C ~/Мозг' < "$tmp/brain.tgz"
-    if [ -s "$tmp/claude.tgz" ]; then as_ai 'mkdir -p ~/.claude && tar -xzf - -C ~/.claude' < "$tmp/claude.tgz"; fi
+    if [ -s "$tmp/claude.tgz" ]; then as_ai 'mkdir -p ~/.claude && tar -xzf - --skip-old-files -C ~/.claude' < "$tmp/claude.tgz"; fi
     add_rules
     as_ai 'echo "На сервере: $(find ~/Мозг -type f | wc -l) файлов в ~/Мозг, скиллов: $(ls ~/.claude/skills 2>/dev/null | wc -l)"'
     if [ -s "$tmp/skip.txt" ]; then echo "Не перенесены большие файлы (>200 МБ): $(wc -l < "$tmp/skip.txt") шт."; fi
@@ -168,7 +184,8 @@ if timeout 90 claude -p "ответь одним словом: ок" 2>/dev/null
       fi
     fi
     [[ "$token" =~ ^[0-9]{6,12}:[A-Za-z0-9_-]{30,}$ ]] || { rm -f "$tokfile"; die "это не похоже на токен BotFather (цифры:буквы). Скопируй его целиком и запусти tg-token ещё раз"; }
-    printf 'TELEGRAM_BOT_TOKEN=%s\n' "$token" | as_ai 'install -d -m 700 ~/.claude/channels/telegram && cat > ~/.claude/channels/telegram/.env && chmod 600 ~/.claude/channels/telegram/.env && echo "Токен бота сохранён на сервере"'
+    sync_tools
+    printf '%s' "$token" | as_ai "install -d -m 700 ~/.claude/channels/telegram && python3 ~/.local/share/ii-ramis/friday-fix.py set-env .claude/channels/telegram/.env TELEGRAM_BOT_TOKEN"
     rm -f "$tokfile" ;;
   tg-start)
     as_ai 'bash -s' < "$HERE/bot-install.sh" ;;
@@ -192,6 +209,81 @@ if timeout 90 claude -p "ответь одним словом: ок" 2>/dev/null
       fi
     fi
     as_ai 'bash -s' < "$HERE/browser-ai.sh" ;;
+  friday-check)
+    # Диагностика без изменений: что есть, чего нет, что сломано. Навыки ноутбука сравниваются с сервером ПО ИМЕНИ.
+    [ -s "$STATE/ip" ] || { echo "нет|server|сервер ещё не подключён"; exit 0; }
+    py="$(find_python)" || die "на этом компьютере нет Python 3"
+    tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    "$py" "$HERE/friday-check.py" --list-skills > "$tmp/laptop.json"
+    sync_tools
+    as_ai "python3 $RT/friday-check.py --laptop-skills -" < "$tmp/laptop.json" ;;
+  fix-react)
+    sync_tools
+    as_ai "python3 $RT/friday-fix.py reactions" ;;
+  react-test)
+    sync_tools
+    as_ai "python3 $RT/friday-net.py react-test" ;;
+  voice-key)
+    # Ключ OpenAI ученика: только форма на 127.0.0.1, в чат не попадает
+    keyfile="$STATE/openai-key.txt"; trap 'rm -f "$keyfile"' EXIT
+    form_to_file "$keyfile" openai "Ключ OpenAI для расшифровки голосовых (начинается с sk-)" || die "ключ не введён (форма закрыта или время вышло). Запусти voice-key ещё раз"
+    sync_tools
+    push_secret "$keyfile" .config/env/openai.env OPENAI_API_KEY
+    as_ai "chmod 700 ~/.config/env; python3 $RT/friday-fix.py install-script transcribe-voice" ;;
+  voice-local)
+    as_root 'bash -s' < "$HERE/build-deps-root.sh"
+    sync_tools
+    as_ai "bash $RT/whisper.sh build; python3 $RT/friday-fix.py install-script transcribe-voice" ;;
+  voice-status)
+    sync_tools
+    as_ai "bash $RT/whisper.sh status" ;;
+  build-deps)
+    as_root 'bash -s' < "$HERE/build-deps-root.sh" ;;
+  botapi-keys)
+    # api_id и api_hash вашего аккаунта с my.telegram.org: только форма на 127.0.0.1
+    apifile="$STATE/tgapi.txt"; trap 'rm -f "$apifile"' EXIT
+    form_to_file "$apifile" tgapi "Ключи с my.telegram.org: api_id:api_hash" || die "ключи не введены (форма закрыта или время вышло). Запусти botapi-keys ещё раз"
+    sync_tools
+    api_id="$(cut -d: -f1 < "$apifile" | tr -d '[:space:]')"; api_hash="$(cut -d: -f2 < "$apifile" | tr -d '[:space:]')"
+    printf '%s' "$api_id" | as_ai "python3 $RT/friday-fix.py set-env .config/telegram-bot-api/env TELEGRAM_API_ID"
+    printf '%s' "$api_hash" | as_ai "python3 $RT/friday-fix.py set-env .config/telegram-bot-api/env TELEGRAM_API_HASH"
+    as_ai 'chmod 700 ~/.config/telegram-bot-api' ;;
+  botapi-build)
+    as_root 'bash -s' < "$HERE/build-deps-root.sh"
+    sync_tools
+    as_ai "bash $RT/botapi.sh build" ;;
+  botapi-status)
+    sync_tools
+    as_ai "bash $RT/botapi.sh status" ;;
+  botapi-on)
+    # Переход бота на свой сервер Telegram. Всё проверяем ДО выхода из обычного Telegram (после выхода назад 10 минут нельзя).
+    sync_tools
+    as_ai 'test -x ~/opt/telegram-bot-api/bin/telegram-bot-api && test -s ~/.config/telegram-bot-api/env' || die "свой сервер Telegram ещё не собран или нет ключей: botapi-build и botapi-keys"
+    as_ai "bash $RT/botapi.sh service && bash $RT/botapi.sh wait" || die "свой сервер Telegram не запустился, бота не трогал"
+    as_ai "python3 $RT/patch-telegram-plugin.py" || die "плагин Telegram изменился и не принял правку, бота не трогал"
+    as_ai 'tmux kill-session -t "=bot" 2>/dev/null || true'
+    if as_ai "python3 $RT/friday-net.py local-getme" >/dev/null 2>&1; then echo "Свой сервер уже видит бота, из обычного Telegram второй раз не выхожу"
+    elif ! as_ai "python3 $RT/friday-net.py logout-cloud"; then as_ai 'bash ~/assistant/start-bot.sh' || true; die "выйти из обычного Telegram не вышло, бот возвращён как был"; fi
+    if ! { printf '%s' 'http://127.0.0.1:8081' | as_ai "python3 $RT/friday-fix.py set-env .claude/channels/telegram/.env TELEGRAM_API_ROOT" && as_ai 'bash -s' < "$HERE/bot-install.sh"; }; then
+      echo "ВНИМАНИЕ: настройка не закончилась. Бот вышел из обычного Telegram, запусти botapi-on ещё раз (повтор безопасен) или botapi-off"; exit 1
+    fi
+    sleep 5
+    as_ai "python3 $RT/friday-net.py local-getme" || echo "ВНИМАНИЕ: свой сервер пока не видит бота; подожди минуту и запусти friday-check. Вернуть как было: botapi-off (обычный Telegram примет бота через 10 минут)" ;;
+  botapi-off)
+    sync_tools
+    as_ai 'tmux kill-session -t "=bot" 2>/dev/null || true'
+    as_ai "python3 $RT/friday-net.py logout-local || true"
+    as_ai "python3 $RT/friday-fix.py unset-env .claude/channels/telegram/.env TELEGRAM_API_ROOT"
+    as_ai "bash $RT/botapi.sh stop"
+    as_ai 'bash ~/assistant/start-bot.sh' || true
+    echo "Бот вернётся на обычный Telegram. Telegram пускает бота обратно не сразу (до 10 минут), бот поднимется сам." ;;
+  skills-copy)
+    # Копирует на сервер ТОЛЬКО указанные навыки и только те, которых там физически нет. Существующие не перезаписываются.
+    shift
+    [ $# -gt 0 ] || die "укажи имена навыков (их назвал friday-check строками нет|skill:имя)"
+    for name in "$@"; do [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "странное имя навыка: $name"; [ -f "$HOME/.claude/skills/$name/SKILL.md" ] || die "на этом компьютере нет навыка $name"; done
+    sync_tools
+    ( cd "$HOME/.claude/skills" && COPYFILE_DISABLE=1 tar -cf - --exclude='.env' --exclude='.env.*' --exclude='*.pem' --exclude='*.key' --exclude='id_rsa*' --exclude='id_ed25519*' --exclude='credentials*' --exclude='.netrc' --exclude='.npmrc' --exclude='*.secret' --exclude='node_modules' --exclude='.git' --exclude='.DS_Store' "$@" ) | as_ai "python3 $RT/friday-fix.py skills-extract" ;;
   check)
     [ -s "$STATE/ip" ] || { echo "нет|сервер (адрес не задан: сервер ещё не подключён)"; exit 0; }
     as_ai 'bash -s' < "$HERE/check-remote.sh" || echo "нет|сервер не отвечает (проверь, что он включён, и повтори)" ;;
@@ -208,5 +300,5 @@ if timeout 90 claude -p "ответь одним словом: ок" 2>/dev/null
   root)
     shift; as_root "$@" ;;
   *)
-    echo "Использование: srv.sh newpass | savepass < пароль | init <IP> | setup | push <папка> | login-start | login-code < код | tg-token | tg-start | tg-pair <код> | rc | tailscale | ts-status | browser | check | rules | status | ssh '<команда>'"; exit 1 ;;
+    echo "Использование: srv.sh newpass | savepass < пароль | init <IP> | setup | push <папка> | login-start | login-code < код | tg-token | tg-start | tg-pair <код> | rc | tailscale | ts-status | browser | check | rules | status | ssh '<команда>' | friday-check | fix-react | react-test | voice-key | voice-local | voice-status | botapi-keys | botapi-build | botapi-status | botapi-on | botapi-off | skills-copy <имена>"; exit 1 ;;
 esac

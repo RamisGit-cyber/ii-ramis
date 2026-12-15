@@ -32,6 +32,13 @@ if sender not in allow:
 access["pending"] = {}   # чужие коды после привязки не остаются
 access["dmPolicy"] = "allowlist"
 access.setdefault("groups", {})
+# Реакция 👀 на каждое сообщение хозяина: без этой строки плагин её сам не ставит (причина «не работают реакции»). Свой выбор ученика (в том числе "") не трогаем.
+access.setdefault("ackReaction", "👀")
+import datetime
+import shutil
+bak = f"{path}.bak-{datetime.date.today().isoformat()}"
+if not os.path.exists(bak):
+    shutil.copy2(path, bak)   # копия перед правкой, прежняя копия за день не перетирается
 tmp = path + ".tmp"
 with open(tmp, "w", encoding="utf-8") as handle:
     json.dump(access, handle, ensure_ascii=False, indent=2)

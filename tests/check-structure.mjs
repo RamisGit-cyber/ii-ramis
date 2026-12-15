@@ -150,5 +150,27 @@ check(/reinstalled/.test(srv), 'отпечаток сервера стирает
 check(/if origin != f"http:\/\/127\.0\.0\.1:/.test(form) && !/origin is not None/.test(form), 'форма: POST без Origin отклоняется');
 check(/compare_digest\(fields\.get\("c"/.test(form) && /served\.is_set\(\)/.test(form) && /410/.test(form), 'форма: CSRF-токен в теле страницы, адрес отдаёт страницу один раз');
 
+
+// 1.5.0 (15.12.2026): урок 8, «проверь мою Пятницу».
+const friday = (name) => readFileSync(join(serverDir, name), 'utf8');
+const serverSkill = readFileSync(join(skillsDir, 'server', 'SKILL.md'), 'utf8');
+const botapiSh = friday('botapi.sh');
+check(/проверь мою Пятницу/.test(serverSkill) && /после «да» ученика на ЭТОТ пункт/.test(serverSkill), 'навык server: «проверь мою Пятницу», правка только после «да» на каждый пункт');
+check(/\| 8 \|[^\n]*`server`/.test(map), 'карта курса: урок 8 ведёт на навык server');
+check(/--http-ip-address=127\.0\.0\.1/.test(botapiSh) && !/0\.0\.0\.0/.test(botapiSh) && !/ufw allow 8081/.test(serverText), 'свой сервер Telegram слушает только 127.0.0.1, порт наружу не открывается');
+check(/SHA="[0-9a-f]{40}"/.test(botapiSh) && /rev-parse HEAD\)" = "\$SHA"/.test(botapiSh), 'telegram-bot-api собирается на закреплённом коммите со сверкой');
+const whisperSh = friday('whisper.sh');
+check(/SHA="[0-9a-f]{40}"/.test(whisperSh) && /MODEL_SHA256="[0-9a-f]{64}"/.test(whisperSh) && /sha256sum/.test(whisperSh), 'whisper.cpp на закреплённом коммите, модель сверяется по SHA-256');
+check(!/(sudo|useradd|NOPASSWD)/.test(botapiSh + whisperSh) && /MemoryMax=1G/.test(botapiSh) && /NoNewPrivileges=yes/.test(botapiSh), 'свой сервер Telegram и whisper работают без root, с ограничением памяти');
+const allFriday = ['friday-check.py', 'friday-fix.py', 'friday-net.py', 'friday_common.py', 'transcribe-voice.py', 'patch-telegram-plugin.py'].map(friday).join('\n');
+check(!/print\([^)]*(token|TOKEN|key|KEY)\b[^)]*\)/.test(allFriday.replace(/describe\([^)]*\)/g, '')) , 'скрипты Пятницы не печатают токены и ключи');
+check(!/sk-[A-Za-z0-9]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}/.test(allFriday + serverSkill), 'в скриптах и навыке нет вшитых ключей и токенов');
+check(/OPENAI_API_KEY/.test(friday('transcribe-voice.py')) && !/ELEVENLABS|elevenlabs/i.test(allFriday), 'голос: только свой ключ ученика, наших ключей и ElevenLabs нет');
+check(/skip-old|existing/.test(friday('friday-fix.py')) && /if top in existing/.test(friday('friday-fix.py')), 'копирование навыков пропускает существующие папки');
+check(/bak-/.test(friday('friday_common.py')) && /bak-/.test(srv) && /bak-/.test(friday('tg-pair.py')) && /bak-/.test(friday('bot-install.sh')), 'правка файлов настроек делает копию .bak с датой');
+check(/access\.setdefault\("ackReaction"/.test(friday('tg-pair.py')), 'tg-pair сразу включает реакцию 👀');
+check(/Версия правил: 8/.test(friday('server-rules.md')) && /transcribe-voice/.test(friday('server-rules.md')), 'правила бота: версия 8, про голосовые');
+check(/tgapi/.test(friday('local-form.py')) && /openai/.test(friday('local-form.py')), 'форма секретов знает ключ OpenAI и ключи my.telegram.org');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
