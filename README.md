@@ -102,7 +102,7 @@
 
 ## Обновления
 
-Плагин берётся из ветки `stable` этого репозитория. Новая версия появляется, когда в `plugin.json` выросло поле `version`.
+Плагин закреплён на выпущенной версии: в `.claude-plugin/marketplace.json` указаны тег (`ref`) и полный коммит (`sha`). Любая правка в `main` сама по себе до учеников не доходит. Новая версия появляется, когда в `marketplace.json` перенесли `ref` и `sha` на новый тег через Pull Request.
 
 **Важно: у этого маркетплейса автообновление по умолчанию выключено.** По документации Claude Code, автообновление включено только у официальных маркетплейсов Anthropic, у остальных (в том числе `ii-ramis`) оно выключено, пока его не включишь сам. Поэтому новую версию надо взять руками или включить автообновление один раз.
 
@@ -146,7 +146,7 @@
 
 - Структура: `.claude-plugin/marketplace.json` в корне, плагин в `plugins/ii-ramis/` (навыки `ii-ramis`, `proverka`, `sait`, `nabor` и `references/`), памятка `hooks/reminder.txt` и скрипт `hooks/kit-install.sh` (единственный файл кода; тест разрешает только его). Блоки PowerShell для Windows лежат в markdown `nabor/references/ustanovka.md` как инструкции.
 - Проверка: `node tests/check-structure.mjs`, `node tests/check-montazh-safety.mjs` (скрипты монтажа не пишут по ссылкам), `node tests/check-afisha-safety.mjs` (загрузка шрифтов и модели Афиши: https, SHA256, распаковка без выхода из папки) и `claude plugin validate .`. Сводки: `node tests/check-svodka.mjs` (локальный сервер, секунды). Поведение установки (нужны сеть, claude, node 22.20+, uv; 8–12 минут): `node tests/check-clean-install.mjs`: скрипт хука в пустом HOME дважды, флаг «уже поставлено», отказ, 21st без ключа, переход с 2.4.0, лимит попыток, эмуляция запрета записи в `~/.claude` (песочница) и путь через хук. Блоки Windows (PowerShell) автотестом не покрыты: проверять руками на чистой Windows.
-- Релиз: поднять `version` в `plugin.json`, влить в `main`, тег `vX.Y.Z`, затем перенести `stable` на проверенный коммит. Ученики на `stable` с автообновлением получают версию при следующем запуске; пока `stable` не сдвинут, они остаются на старой.
+- Релиз (с 15.12.2026, ветки `main`, `stable`, `potok7` меняются только через Pull Request, теги `v*` не удаляются и не перезаписываются): 1) поднять `version` в `plugin.json` и записать в `CHANGELOG.md`, влить в `main` через PR; 2) поставить тег `vX.Y.Z` на этот коммит (`git tag vX.Y.Z <sha> && git push origin vX.Y.Z`); 3) отдельным PR поменять в `.claude-plugin/marketplace.json` поля `ref` на `vX.Y.Z` и `sha` на полный коммит тега, `node tests/check-structure.mjs` проверит формат; 4) слить PR и проверить чистой установкой (`claude plugin marketplace add RamisGit-cyber/ii-ramis`, `claude plugin install ii-ramis@ii-ramis`). Ученики получают новую версию только после шага 3. `stable` держать равным `main`.
 - Обновляя версии набора (`skills@`, `hyperframes@`, коммит Remotion, Agent Reach, `@playwright/mcp`), перепроверь источники и лицензии и обнови `kit-install.sh`, блоки Windows в `ustanovka.md`, `istochniki.md` и тесты.
 - Перед сдвигом `stable`: убедиться, что на нём нет хуков 1.0.5 (с 2.0 они удалены). Сводки читает `~/.local/bin/ii-ramis-report.py` (service_role только на сервере, в репозитории его нет).
 
