@@ -1,5 +1,5 @@
-"""Локальная форма для ввода значения (токен бота, пароль сервера, пароль окна браузера).
-Запуск: local-form.py <файл> <вид> <подпись>   вид: token | password | vnc
+"""Локальная форма для ввода значения (токен бота, пароль сервера, пароль окна браузера, ключ OpenAI, ключи my.telegram.org).
+Запуск: local-form.py <файл> <вид> <подпись>   вид: token | password | vnc | openai | tgapi
 Что делает: поднимает страницу ТОЛЬКО на 127.0.0.1 (случайный порт, одноразовый ключ в адресе), открывает её в браузере.
 Ученик вводит значение в поле type=password, оно пишется прямо в <файл> (права 600) и в чат не попадает.
 Сервер гаснет после отправки или через 9 минут. Значение не печатается и не логируется.
@@ -21,6 +21,8 @@ RULES = {
     "token": (re.compile(r"^[0-9]{6,12}:[A-Za-z0-9_-]{30,}$"), "Токен выглядит как 123456789:AAH… Скопируй его целиком из BotFather."),
     "vnc": (re.compile(r"^[A-Za-z0-9]{6,8}$"), "Пароль окна: 6–8 букв и цифр, без пробелов."),
     "password": (re.compile(r"^[\x21-\x7e]{6,200}$"), "Пароль без пробелов, не короче 6 знаков."),
+    "openai": (re.compile(r"^sk-[A-Za-z0-9_-]{20,200}$"), "Ключ OpenAI начинается с sk-. Скопируй его целиком."),
+    "tgapi": (re.compile(r"^[0-9]{4,12}:[a-f0-9]{32}$"), "Впиши api_id, двоеточие и api_hash без пробелов, например 1234567:0123456789abcdef0123456789abcdef"),
 }
 
 
@@ -125,7 +127,7 @@ def main():
         except (AttributeError, ValueError):
             pass
     if len(sys.argv) != 4 or sys.argv[2] not in RULES:
-        print("использование: local-form.py <файл> <token|password|vnc> <подпись>", file=sys.stderr)
+        print("использование: local-form.py <файл> <token|password|vnc|openai|tgapi> <подпись>", file=sys.stderr)
         return 2
     path, rule, label = sys.argv[1], sys.argv[2], sys.argv[3]
     key = secrets.token_urlsafe(24)

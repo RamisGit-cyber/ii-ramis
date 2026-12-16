@@ -14,11 +14,17 @@ import json, os
 path = os.path.expanduser("~/.claude/settings.json")
 settings = json.load(open(path)) if os.path.exists(path) else {}
 if settings.get("skipDangerousModePermissionPrompt") is not True:
+    if os.path.exists(path):
+        import datetime, shutil
+        bak = f"{path}.bak-{datetime.date.today().isoformat()}"
+        if not os.path.exists(bak):
+            shutil.copy2(path, bak)   # копия перед правкой, прежняя копия за день не перетирается
     settings["skipDangerousModePermissionPrompt"] = True
     json.dump(settings, open(path + ".tmp", "w"), indent=2)
     os.replace(path + ".tmp", path)
 PY
 
+[ -f "$HOME/assistant/start-bot.sh" ] && [ -e "$HOME/assistant/start-bot.sh.bak-$(date +%F)" ] || cp -p "$HOME/assistant/start-bot.sh" "$HOME/assistant/start-bot.sh.bak-$(date +%F)" 2>/dev/null || true
 cat > "$HOME/assistant/start-bot.sh" <<'SH'
 #!/usr/bin/env bash
 # Поднимает Claude в Telegram, если он не запущен. Безопасно вызывать сколько угодно раз.
@@ -44,6 +50,13 @@ for d in (sys.argv[1], os.path.expanduser("~")):
     state.setdefault("projects", {}).setdefault(d, {})["hasTrustDialogAccepted"] = True
 json.dump(state, open(path + ".tmp", "w")); os.replace(path + ".tmp", path)
 PY
+# Свой сервер Telegram (файлы до 2 ГБ): включён только если в настройках бота есть TELEGRAM_API_ROOT.
+if grep -q '^TELEGRAM_API_ROOT=' "$HOME/.claude/channels/telegram/.env" 2>/dev/null; then
+  export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+  systemctl --user start telegram-bot-api.service 2>/dev/null || true
+  for _ in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/8081) 2>/dev/null && break; sleep 2; done
+  [ -f "$HOME/.local/share/ii-ramis/patch-telegram-plugin.py" ] && python3 "$HOME/.local/share/ii-ramis/patch-telegram-plugin.py" >/dev/null 2>&1 || true
+fi
 tmux new-session -d -s "$SESSION" -x 200 -y 50 -c "$WORKDIR" \
   -e "TELEGRAM_STATE_DIR=$HOME/.claude/channels/telegram" \
   claude --channels plugin:telegram@claude-plugins-official --dangerously-skip-permissions \
