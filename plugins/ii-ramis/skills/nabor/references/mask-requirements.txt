@@ -5,4 +5,4 @@ flatbuffers==25.12.19
 numpy==1.26.4
 onnxruntime==1.20.1
 packaging==26.3
-protobuf==4.25.9
+protobuf==5.29.6
