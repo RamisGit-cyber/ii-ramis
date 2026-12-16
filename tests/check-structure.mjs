@@ -169,7 +169,7 @@ check(/OPENAI_API_KEY/.test(friday('transcribe-voice.py')) && !/ELEVENLABS|eleve
 check(/skip-old|existing/.test(friday('friday-fix.py')) && /if top in existing/.test(friday('friday-fix.py')), 'копирование навыков пропускает существующие папки');
 check(/bak-/.test(friday('friday_common.py')) && /bak-/.test(srv) && /bak-/.test(friday('tg-pair.py')) && /bak-/.test(friday('bot-install.sh')), 'правка файлов настроек делает копию .bak с датой');
 check(/access\.setdefault\("ackReaction"/.test(friday('tg-pair.py')), 'tg-pair сразу включает реакцию 👀');
-check(/Версия правил: 8/.test(friday('server-rules.md')) && /transcribe-voice/.test(friday('server-rules.md')), 'правила бота: версия 8, про голосовые');
+check(/Версия правил: 9/.test(friday('server-rules.md')) && /transcribe-voice/.test(friday('server-rules.md')), 'правила бота: версия 8, про голосовые');
 check(/tgapi/.test(friday('local-form.py')) && /openai/.test(friday('local-form.py')), 'форма секретов знает ключ OpenAI и ключи my.telegram.org');
 
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
