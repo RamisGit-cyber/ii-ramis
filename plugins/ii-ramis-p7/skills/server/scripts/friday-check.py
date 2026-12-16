@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import friday_common as common  # noqa: E402
 
-RULES_VERSION = "8"
+RULES_VERSION = "9"
 PATCH_MARK = "[local-bot-api patch]"
 KNOWN_PLUGINS = ("telegram@claude-plugins-official", "ii-ramis-p7@ii-ramis-p7")
 
@@ -83,9 +83,9 @@ def check_rules(home):
         return
     block = text.split(start, 1)[1].split(end, 1)[0]
     if f"Версия правил: {RULES_VERSION}" in block:
-        emit("ok", "rules", "правила общения бота свежие (реакции, голосовые)")
+        emit("ok", "rules", "правила общения бота свежие (реакции, голосовые, фоновые помощники)")
     else:
-        emit("нет", "rules", "правила общения бота старые (нет про реакции и голосовые); обновится только блок ИИ Рамис, ваши строки останутся")
+        emit("нет", "rules", "правила общения бота старые (нет про реакции, голосовые и фоновые помощники); обновится только блок ИИ Рамис, ваши строки останутся")
 
 
 def patched_everywhere(home):
