@@ -172,5 +172,22 @@ check(/access\.setdefault\("ackReaction"/.test(friday('tg-pair.py')), 'tg-pair �
 check(/Версия правил: 9/.test(friday('server-rules.md')) && /transcribe-voice/.test(friday('server-rules.md')), 'правила бота: версия 8, про голосовые');
 check(/tgapi/.test(friday('local-form.py')) && /openai/.test(friday('local-form.py')), 'форма секретов знает ключ OpenAI и ключи my.telegram.org');
 
+// 1.6.0 (18.12.2026): урок 9, инструменты безопасности (claude-security, security-guidance, VibeSec).
+const naborSkill = readFileSync(join(skillsDir, 'nabor', 'SKILL.md'), 'utf8');
+const naborSources = readFileSync(join(skillsDir, 'nabor', 'references', 'istochniki.md'), 'utf8');
+check(/l9-check\)/.test(naborSh) && /l9-install\)/.test(naborSh), 'в nabor.sh есть l9-check и l9-install');
+for (const [name, verVar] of [['security-guidance', 'SECURITYGUIDANCE_TESTED'], ['claude-security', 'CLAUDESECURITY_TESTED']]) {
+  const ver = naborSh.match(new RegExp(`${verVar}='(\\d+\\.\\d+\\.\\d+)'`))?.[1];
+  check(ver && naborSources.includes(`${name} (проверена ${ver})`), `проверенная версия ${name} (${ver}) совпадает с таблицей источников`);
+}
+check(/VIBESEC_REPO='BehiSecc\/VibeSec-Skill';\s+VIBESEC_SHA='[0-9a-f]{40}'/.test(naborSh) && /skill_pinned "\$VIBESEC_REPO" "\$VIBESEC_SHA" vibesec/.test(naborSh), 'VibeSec закреплён полным коммитом, не веткой');
+check(/--config live_view=false/.test(naborSh), 'claude-security ставится с выключенной живой картой');
+check(market.plugins.length === 1, 'в marketplace.json по-прежнему один плагин (чужих имён claude-* там быть не может)');
+const l9Fn = naborSh.match(/# ---------- набор урока 9[\s\S]*?# ---------- бонус/)?.[0] ?? '';
+check(l9Fn.length > 0 && !/settings\.json|curl|wget|sudo/.test(l9Fn.replace(/#[^\n]*/g, '')), 'код набора урока 9 не правит settings.json и не качает ничего мимо закреплений');
+check(/проверь, что стоят инструменты безопасности/.test(naborSkill) && /проверь, что стоят инструменты безопасности/.test(main), 'фраза ученика для урока 9 есть в навыке nabor и в приветствии');
+check(/Strix[\s\S]*Decepticon[\s\S]*Shannon[\s\S]*MiroFish[\s\S]*не входят/.test(naborSkill) && !/strix|decepticon|shannon|mirofish/i.test(naborSh), 'Strix, Decepticon, Shannon, MiroFish в набор не входят');
+check(/\| 9 \|[^\n]*`nabor`/.test(map), 'карта курса: урок 9 ведёт на навык nabor');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);

@@ -10,6 +10,8 @@
 #   nabor.sh refero-install             Refero (навык и MCP): только по явной просьбе ученика, в all не входит
 #   nabor.sh l6-check                   проверка набора урока 6 (claude-mem, ECC, монтаж motion-design-reel; только читает)
 #   nabor.sh l6-install <claude-mem|ecc|all>   поставить недостающее из набора урока 6 (нужен Bun для claude-mem)
+#   nabor.sh l9-check                   проверка набора урока 9 (инструменты безопасности; только читает)
+#   nabor.sh l9-install <claude-security|security-guidance|vibesec|all>   поставить недостающее из набора урока 9
 # Чужой код в плагине не лежит: всё ставится из первоисточников по закреплённым коммитам и версиям.
 # Зависимости (git, Node.js, uv) скрипт не ставит: если нет, пишет «ЖДЁТ: ...» и выходит с кодом 2.
 set -u
@@ -41,6 +43,14 @@ REFERO_MCP_URL='https://api.refero.design/mcp'
 # набор урока 6 (проверены 10.12.2026): плагины из маркетплейсов, версия закреплена тегом и сверена по коммиту
 CLAUDEMEM_SPEC='thedotmack/claude-mem#v17.3.2'; CLAUDEMEM_MARKET='thedotmack'; CLAUDEMEM_SHA='295342a854682d578725d1bc194806bc877fac34'; CLAUDEMEM_VER='17.3.2'
 ECC_SPEC='affaan-m/ECC#v2.2.3';                 ECC_MARKET='ecc';             ECC_SHA='c05b2d6614f62f6db0047669aa4eefb223d478f9'; ECC_VER='2.2.3'   # коммит под аннотированным тегом v2.2.3
+
+# набор урока 9 (проверены 18.12.2026): два официальных плагина Anthropic из каталога claude-plugins-official (как Superpowers в уроке 4;
+# каталог не закрепляется: имена с «claude-» в чужом каталоге запрещены, а пересоздание каталога убрало бы чужие плагины ученика).
+# Версии ниже: какие проверены. Другая версия не ломает проверку, но скрипт пишет «заметка», чтобы Рамис её посмотрел.
+OFFICIAL_MARKET='claude-plugins-official'
+SECURITYGUIDANCE_TESTED='2.0.27'
+CLAUDESECURITY_TESTED='0.13.1'
+VIBESEC_REPO='BehiSecc/VibeSec-Skill';          VIBESEC_SHA='1d5b2af0cbb52fe6867df3919d0597d90f1fedf6'
 
 MCP_DIR="$HOME/.ii-ramis-p7/mcp"
 TOOLS_DIR="$HOME/.ii-ramis-p7/tools"   # сюда один раз ставится установщик навыков skills (без скриптов установки)
@@ -452,6 +462,61 @@ install_l6() {
   esac
 }
 
+# ---------- набор урока 9: безопасность ----------
+securityguidance_ready() { [ -n "$(plugin_version security-guidance "$OFFICIAL_MARKET")" ]; }
+claudesecurity_ready()   { [ -n "$(plugin_version claude-security "$OFFICIAL_MARKET")" ]; }
+vibesec_ready()          { has_skill vibesec; }
+
+do_l9_check() {
+  line claude-security claudesecurity_ready
+  line security-guidance securityguidance_ready
+  line vibesec vibesec_ready
+}
+
+python_found() { command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; }
+
+install_official_plugin() {  # install_official_plugin <имя> <проверенная версия> <функция-проверка> [аргументы install...]; 0 только если плагин стоит
+  local name="$1" tested="$2" ready_fn="$3"; shift 3
+  local cl; cl="$(find_claude)" || { fail "$name" "команда claude не найдена"; return 1; }
+  python_found || { wait_for "Python" "скрипты $name работают на Python, поставить по навыку kompyuter"; return 1; }
+  step "подключаю и обновляю каталог $OFFICIAL_MARKET (до 5 минут)"
+  run_to 180 "$cl" plugin marketplace add anthropics/claude-plugins-official >/dev/null 2>&1
+  run_to 120 "$cl" plugin marketplace update "$OFFICIAL_MARKET" >/dev/null 2>&1
+  step "ставлю $name (до 5 минут)"
+  run_to 300 "$cl" plugin install "$name@$OFFICIAL_MARKET" "$@" >/dev/null 2>&1
+  if ! "$ready_fn"; then fail "$name" "claude plugin install $name@$OFFICIAL_MARKET"; return 1; fi
+  local ver; ver="$(plugin_version "$name" "$OFFICIAL_MARKET")"
+  [ "$ver" = "$tested" ] || echo "заметка: $name версии $ver, проверена $tested; скажи Рамису в сводке"
+  return 0
+}
+
+install_securityguidance() {
+  if securityguidance_ready; then ok security-guidance; return 0; fi
+  install_official_plugin security-guidance "$SECURITYGUIDANCE_TESTED" securityguidance_ready \
+    && done_ "security-guidance (при первом запуске сессии докачает около 450 МБ; в фоне читает изменения кода и расходует лимит подписки)"
+  return 0
+}
+
+# live_view=false: без него плагин запускает свой код внутри Claude Code и читает запросы и ответы агентов; для урока он не нужен.
+install_claudesecurity() {
+  if claudesecurity_ready; then ok claude-security; return 0; fi
+  install_official_plugin claude-security "$CLAUDESECURITY_TESTED" claudesecurity_ready --config live_view=false \
+    && done_ "claude-security (живая карта скана выключена; скан расходует лимит подписки, запускается только по просьбе)"
+  return 0
+}
+
+install_vibesec() { skill_pinned "$VIBESEC_REPO" "$VIBESEC_SHA" vibesec VibeSec; }
+
+install_l9() {
+  case "${1:-all}" in
+    claude-security) install_claudesecurity ;;
+    security-guidance) install_securityguidance ;;
+    vibesec) install_vibesec ;;
+    all) install_vibesec; install_claudesecurity; install_securityguidance ;;
+    *) echo "неизвестный инструмент: $1"; exit 3 ;;
+  esac
+}
+
 # ---------- бонус: только по просьбе ученика ----------
 bonus_teardown() {
   if has_skill teardown; then ok teardown; return 0; fi
@@ -506,6 +571,8 @@ case "$cmd" in
     settings_guard refero-install "$before_settings" ;;
   l6-check) do_l6_check; exit 0 ;;
   l6-install) install_l6 "${1:-all}" ;;
+  l9-check) do_l9_check; exit 0 ;;
+  l9-install) install_l9 "${1:-all}" ;;
   install)
     target="${1:-all}"
     case "$target" in
@@ -520,7 +587,7 @@ case "$cmd" in
       teardown) bonus_teardown ;; anatomy) bonus_anatomy ;; games) bonus_games "${2:-web}" ;;
       *) echo "бонус: teardown | anatomy | games [godot|unity|unreal|web]"; exit 3 ;;
     esac ;;
-  *) echo "команды: check | install <имя|all> | design-check | design-install <имя|all> | l6-check | l6-install <claude-mem|ecc|all> | bonus-check | bonus <teardown|anatomy|games>"; exit 3 ;;
+  *) echo "команды: check | install <имя|all> | design-check | design-install <имя|all> | l6-check | l6-install <claude-mem|ecc|all> | l9-check | l9-install <claude-security|security-guidance|vibesec|all> | bonus-check | bonus <teardown|anatomy|games>"; exit 3 ;;
 esac
 
 echo "ошибок: $FAILS, ждёт ответа ученика: $WAITS"
