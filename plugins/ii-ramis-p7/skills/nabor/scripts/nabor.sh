@@ -12,7 +12,8 @@
 #   nabor.sh l6-install <claude-mem|ecc|all>   поставить недостающее из набора урока 6 (нужен Bun для claude-mem)
 #   nabor.sh l9-check                   проверка набора урока 9 (инструменты безопасности; только читает)
 #   nabor.sh l9-install <claude-security|security-guidance|vibesec|all>   поставить недостающее из набора урока 9
-# Чужой код в плагине не лежит: всё ставится из первоисточников по закреплённым коммитам и версиям.
+# Чужой код в плагине не лежит: всё ставится из первоисточников по закреплённым коммитам и версиям
+# (исключение: два плагина Anthropic урока 9 берутся из официального каталога без закрепления, см. istochniki.md).
 # Зависимости (git, Node.js, uv) скрипт не ставит: если нет, пишет «ЖДЁТ: ...» и выходит с кодом 2.
 set -u
 
@@ -467,13 +468,29 @@ securityguidance_ready() { [ -n "$(plugin_version security-guidance "$OFFICIAL_M
 claudesecurity_ready()   { [ -n "$(plugin_version claude-security "$OFFICIAL_MARKET")" ]; }
 vibesec_ready()          { has_skill vibesec; }
 
+version_note() {  # version_note <имя> <проверенная версия>: заметка, если стоит другая версия (каталог мог обновить плагин)
+  local ver; ver="$(plugin_version "$1" "$OFFICIAL_MARKET")"
+  [ -z "$ver" ] || [ "$ver" = "$2" ] || echo "заметка: $1 версии $ver, проверена $2; скажи Рамису в сводке"
+}
+
 do_l9_check() {
   line claude-security claudesecurity_ready
   line security-guidance securityguidance_ready
   line vibesec vibesec_ready
+  version_note claude-security "$CLAUDESECURITY_TESTED"
+  version_note security-guidance "$SECURITYGUIDANCE_TESTED"
 }
 
-python_found() { command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; }
+# Нужен настоящий Python 3.8+ (на чистом Mac python3 может быть заглушкой, которая просит поставить средства разработчика) и pip.
+python_found() {
+  local py
+  for py in python3 python; do
+    command -v "$py" >/dev/null 2>&1 || continue
+    run_to 20 "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 \
+      && run_to 20 "$py" -m pip --version >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
 
 install_official_plugin() {  # install_official_plugin <имя> <проверенная версия> <функция-проверка> [аргументы install...]; 0 только если плагин стоит
   local name="$1" tested="$2" ready_fn="$3"; shift 3
@@ -485,8 +502,7 @@ install_official_plugin() {  # install_official_plugin <имя> <провере�
   step "ставлю $name (до 5 минут)"
   run_to 300 "$cl" plugin install "$name@$OFFICIAL_MARKET" "$@" >/dev/null 2>&1
   if ! "$ready_fn"; then fail "$name" "claude plugin install $name@$OFFICIAL_MARKET"; return 1; fi
-  local ver; ver="$(plugin_version "$name" "$OFFICIAL_MARKET")"
-  [ "$ver" = "$tested" ] || echo "заметка: $name версии $ver, проверена $tested; скажи Рамису в сводке"
+  version_note "$name" "$tested"
   return 0
 }
 
@@ -501,7 +517,7 @@ install_securityguidance() {
 install_claudesecurity() {
   if claudesecurity_ready; then ok claude-security; return 0; fi
   install_official_plugin claude-security "$CLAUDESECURITY_TESTED" claudesecurity_ready --config live_view=false \
-    && done_ "claude-security (живая карта скана выключена; скан расходует лимит подписки, запускается только по просьбе)"
+    && done_ "claude-security (ставится с выключенной живой картой скана; скан расходует лимит подписки, запускается только по просьбе)"
   return 0
 }
 
