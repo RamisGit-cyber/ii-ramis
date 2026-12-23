@@ -91,16 +91,17 @@ const MODELS = {
   },
   'seedance-2': {
     kind: 'video',
-    path: (images) => (images.length ? 'bytedance/seedance-2.0/image-to-video' : 'bytedance/seedance-2.0/text-to-video'),
+    path: (images) => (images.length ? 'bytedance/seedance-2.0/reference-to-video' : 'bytedance/seedance-2.0/text-to-video'),
     perSecond: { '480p': 0.0804, '720p': 0.1735 },
     seconds: [4, 15],
-    maxImages: 1,
+    maxImages: 9,
     body: (job, images) => ({
       prompt: job.prompt,
       duration: job.seconds,
       resolution: job.quality,
       generate_audio: true,
-      ...(images.length ? { image_url: images[0] } : { aspect_ratio: job.format ?? '9:16' }),
+      aspect_ratio: job.format ?? '9:16',
+      ...(images.length ? { image_urls: images } : {}),
     }),
   },
 };
