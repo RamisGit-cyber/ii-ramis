@@ -11,8 +11,8 @@
         "source": "git-subdir",
         "url": "https://github.com/RamisGit-cyber/ii-ramis.git",
         "path": "plugins/ii-ramis-p7",
-        "ref": "p7-v1.6.0",
-        "sha": "d304806e31dab8d163a941de4b0e36e8a18baf9f"
+        "ref": "p7-v1.7.0",
+        "sha": "e22c1412596614ac54cb4dff66fe0c06cfc7595a"
       },
       "description": "Наставник 7 потока ИИнутого: объясняет по-человечески и делает сам"
     }
