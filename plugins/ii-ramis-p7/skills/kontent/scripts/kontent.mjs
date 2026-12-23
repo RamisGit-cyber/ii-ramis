@@ -153,7 +153,10 @@ function protectEnvFromGit() {
   }
   let tracked = false;
   try {
-    execFileSync('git', ['ls-files', '--error-unmatch', '.env'], { stdio: 'ignore', timeout: 10_000 });
+    // Запускаем из домашней папки: Windows иначе возьмёт git.exe, подложенный в папку проекта.
+    execFileSync('git', ['-C', process.cwd(), 'ls-files', '--error-unmatch', '.env'], {
+      cwd: homedir(), env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' }, stdio: 'ignore', timeout: 10_000,
+    });
     tracked = true;
   } catch {
     tracked = false; // нет git, не репозиторий или .env не отслеживается: всё в порядке
