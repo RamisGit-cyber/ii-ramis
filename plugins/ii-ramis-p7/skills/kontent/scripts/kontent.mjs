@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Картинки и видео через Higgsfield API: цена до запуска, лимит трат, загрузка фото, скачивание.
+// Картинки и видео через Higgsfield API: цена до запуска, учёт трат, загрузка фото, скачивание.
 // Только стандартный Node.js 18+. Ключ берётся из HF_KEY или .env текущей папки и не печатается.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,12 +11,10 @@ import { extname, isAbsolute, join, relative } from 'node:path';
 
 const API = 'https://api.higgsfield.ai';
 const OUT_DIR = 'kontent';
-// Журнал трат один на компьютер: новая папка проекта лимит не обнуляет.
+// Журнал трат один на компьютер: новая папка проекта учёт не обнуляет.
 const HOME_DIR = join(homedir(), '.kontent');
 const LEDGER = join(HOME_DIR, 'rashody.json');
 const LOCK = join(HOME_DIR, 'lock');
-const DEFAULT_LIMIT_USD = 2.5;
-const MAX_LIMIT_USD = 25;
 const ASK_ABOVE_USD = 1;
 const PRICE_DRIFT_USD = 0.05;
 const RESERVE_MS = 3 * 60 * 60 * 1000;
@@ -219,7 +217,7 @@ async function changeLedger(change) {
 
 const saveEntry = (entry) => changeLedger((rows) => [...rows.filter((row) => row.id !== entry.id), entry]);
 
-// Место в лимите держим и за заданиями, которые ещё не ушли; брошенные через три часа не считаем.
+// В тратах считаем и задания, которые ещё не ушли; брошенные через три часа не считаем.
 const isCounted = (row) => row.status !== 'failed'
   && !(row.status === 'reserved' && Date.now() - Date.parse(row.date) > RESERVE_MS);
 const isWaiting = (row) => ['pending', 'started'].includes(row.status);
@@ -227,12 +225,6 @@ const isWaiting = (row) => ['pending', 'started'].includes(row.status);
 function spent(rows = readLedger()) {
   const mark = keyMark();
   return rows.filter((row) => row.keyMark === mark && isCounted(row)).reduce((sum, row) => sum + row.usd, 0);
-}
-
-function limitUsd() {
-  const raw = process.env.KONTENT_LIMIT_USD ?? String(DEFAULT_LIMIT_USD);
-  if (!/^\d+(\.\d+)?$/.test(raw) || Number(raw) <= 0) throw new UserError('KONTENT_LIMIT_USD должен быть числом больше нуля.');
-  return Math.min(Number(raw), MAX_LIMIT_USD);
 }
 
 // Ключ уходит только на api.higgsfield.ai, даже если сервис вернул чужую ссылку.
@@ -361,7 +353,7 @@ async function priceList(jobs) {
     say(`${job.name}: ${job.model}${size} — ${usd(job.usd)}`);
   }
   const total = priced.reduce((sum, job) => sum + job.usd, 0);
-  say(`Всего ${usd(total)}. Уже потрачено ${usd(spent())} из ${usd(limitUsd())}.`);
+  say(`Всего ${usd(total)}. Уже потрачено ${usd(spent())}.`);
   return { priced, total };
 }
 
@@ -481,8 +473,8 @@ async function runJob(entry) {
   return carryOn(ready);
 }
 
-// Проверка лимита и запись места в нём идут под одной блокировкой.
-async function reserve(priced, total) {
+// Проверка на второй запуск и запись заданий идут под одной блокировкой.
+async function reserve(priced) {
   const mark = keyMark();
   const dir = realpathSync(process.cwd());
   const entries = priced.map((job) => ({
@@ -493,7 +485,6 @@ async function reserve(priced, total) {
     const names = new Set(priced.map((job) => job.name));
     const twin = rows.find((row) => row.dir === dir && isWaiting(row) && names.has(row.name));
     if (twin) throw new UserError(`${twin.name} уже запущен и не закончен. Забери его командой dokachat, второй запуск — вторая оплата.`);
-    if (spent(rows) + total > limitUsd()) throw new UserError('Это больше твоего лимита. Сократи задания или длину роликов.');
     return [...rows, ...entries.map(({ job, ...row }) => row)];
   });
   return entries;
@@ -514,7 +505,7 @@ const commands = {
     await api(`${API}/estimate/meta/muse-video-2.0/text-to-video`, {
       body: { prompt: 'test', duration: 5, resolution: '720p', aspect_ratio: '9:16' },
     });
-    say(`✅ Ключ работает. Потрачено здесь ${usd(spent())} из ${usd(limitUsd())}. Проверка бесплатная.`);
+    say(`✅ Ключ работает. Потрачено здесь ${usd(spent())}. Проверка бесплатная.`);
     return true;
   },
   async cena(file) {
@@ -523,7 +514,6 @@ const commands = {
   },
   async sdelat(file, flag) {
     const { priced, total } = await priceList(readJobs(file));
-    if (spent() + total > limitUsd()) throw new UserError('Это больше твоего лимита. Сократи задания или длину роликов.');
     if (total > ASK_ABOVE_USD) {
       const agreed = Number(/^--da=(\d+(?:\.\d+)?)$/.exec(flag ?? '')?.[1] ?? NaN);
       if (!Number.isFinite(agreed)) {
@@ -533,7 +523,7 @@ const commands = {
         throw new UserError(`Ученик согласился на ${usd(agreed)}, а выходит ${usd(total)}. Назови новую цену и спроси ещё раз.`);
       }
     }
-    return runAll(await reserve(priced, total), runJob);
+    return runAll(await reserve(priced), runJob);
   },
   async dokachat(flag) {
     const mark = keyMark();
@@ -557,7 +547,7 @@ const commands = {
     for (const row of readLedger().filter((item) => item.keyMark === mark)) {
       say(`${row.status} ${row.name} ${row.model} ${usd(row.usd)} ${row.file ?? ''}`);
     }
-    say(`Потрачено ${usd(spent())} из ${usd(limitUsd())}.`);
+    say(`Потрачено ${usd(spent())}.`);
     return true;
   },
 };
