@@ -189,5 +189,18 @@ check(/проверь, что стоят инструменты безопасн
 check(/Strix[\s\S]*Decepticon[\s\S]*Shannon[\s\S]*MiroFish[\s\S]*не входят/.test(naborSkill) && !/strix|decepticon|shannon|mirofish/i.test(naborSh), 'Strix, Decepticon, Shannon, MiroFish в набор не входят');
 check(/\| 9 \|[^\n]*`nabor`/.test(map), 'карта курса: урок 9 ведёт на навык nabor');
 
+// 1.7.0 (23.12.2026): урок 11, фото и видео с ИИ (kontent).
+const kontentDir = join(skillsDir, 'kontent');
+const kontentSkill = readFileSync(join(kontentDir, 'SKILL.md'), 'utf8');
+const kontentTool = readFileSync(join(kontentDir, 'scripts', 'kontent.mjs'), 'utf8');
+check(/\| 11 \|[^\n]*`kontent`/.test(map), 'карта курса: урок 11 ведёт на навык kontent');
+check(/проверь набор урока 11/.test(kontentSkill) && /проверь набор урока 11/.test(main), 'фраза ученика для урока 11 есть в навыке и в приветствии');
+check([...kontentTool.matchAll(/^import .* from '([^']+)'/gm)].every(([, name]) => name.startsWith('node:')), 'kontent.mjs обходится без сторонних пакетов');
+check(!/console\.(log|error)\([^\n]*(readKey|HF_KEY\}|Authorization)/.test(kontentTool), 'kontent.mjs не печатает ключ');
+check(/new URL\(url\)\.origin !== API/.test(kontentTool), 'ключ Higgsfield уходит только на api.higgsfield.ai');
+for (const [, name] of kontentTool.matchAll(/^  '([a-z0-9-]+)': \{$/gm)) {
+  check(kontentSkill.includes(`\`${name}\``), `модель ${name} есть в таблице навыка`);
+}
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
