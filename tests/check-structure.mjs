@@ -202,5 +202,17 @@ for (const [, name] of kontentTool.matchAll(/^  '([a-z0-9-]+)': \{$/gm)) {
   check(kontentSkill.includes(`\`${name}\``), `модель ${name} есть в таблице навыка`);
 }
 
+// 1.8.0 (24.12.2026): урок 12, ИИ-аватар и контент-завод (avatar).
+const avatarSkill = readFileSync(join(skillsDir, 'avatar', 'SKILL.md'), 'utf8');
+const avatarConnect = readFileSync(join(skillsDir, 'avatar', 'references', 'podklyuchenie.md'), 'utf8');
+check(/\| 12 \|[^\n]*`avatar`/.test(map), 'карта курса: урок 12 ведёт на навык avatar');
+check(/подключи набор урока 12/.test(avatarSkill) && /подключи набор урока 12/.test(main), 'фраза ученика для урока 12 есть в навыке и в приветствии');
+const avatarUrls = [...(avatarSkill + avatarConnect).matchAll(/https?:\/\/[^\s`»)]+/g)].map((m) => m[0]);
+const allowedUrls = ['https://mcp.apify.com', 'https://mcp.heygen.com/mcp/v1', 'https://api.suno.com/mcp', 'https://connect.composio.dev/mcp'];
+check(allowedUrls.every((u) => avatarUrls.includes(u)) && avatarUrls.every((u) => allowedUrls.includes(u)), 'avatar: только официальные адреса коннекторов, лишних нет');
+check(/только после отдельного «да» на \*\*этот\*\* ролик/.test(avatarSkill), 'avatar: публикация только после отдельного «да» на этот ролик');
+check(/Запускать платное без названной цены и «да»/.test(avatarSkill) && /maxTotalChargeUsd/.test(avatarSkill), 'avatar: цена до запуска и потолок трат в Apify');
+check(/каждый создаёт только себя и сам/.test(avatarSkill) && /Ключ в чат не просим/.test(avatarConnect), 'avatar: согласие человека и ключи не в чат');
+
 console.log(failed === 0 ? '\nВсе проверки структуры прошли' : `\nПровалено: ${failed}`);
 process.exit(failed === 0 ? 0 : 1);
